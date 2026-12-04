@@ -81,7 +81,7 @@ export default function HomePage() {
             <div className="grid lg:grid-cols-2 gap-10 items-center">
               <div>
                 <p className="text-gov-saffron text-sm font-semibold uppercase tracking-wide mb-2">
-                  Digital India Hackathon · BhuRaksha
+                  BhuRaksha
                 </p>
                 <h2 className="text-3xl md:text-4xl font-bold leading-tight mb-4">
                   One Nation, One Land Ledger

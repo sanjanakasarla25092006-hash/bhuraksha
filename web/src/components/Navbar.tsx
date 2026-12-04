@@ -84,7 +84,7 @@ export function Navbar() {
               </h1>
             </Link>
             <p className="text-xs md:text-sm text-gov-muted mt-0.5">
-              One Nation, One Land Ledger — Digital India Hackathon
+              One Nation, One Land Ledger
             </p>
             <p className="font-hindi text-xs text-gov-muted hidden sm:block">
               एक राष्ट्र, एक भूमि खाता

@@ -88,7 +88,7 @@ export function Footer() {
         </div>
 
         <div className="mt-10 pt-6 border-t border-white/10 flex flex-col md:flex-row justify-between gap-4 text-xs text-white/50">
-          <p>© 2026 BhuRaksha. Digital India Hackathon demo. All rights reserved.</p>
+          <p>© 2026 BhuRaksha. All rights reserved.</p>
           <div className="flex gap-4">
             <span>Privacy Policy</span>
             <span>Terms of Use</span>
@@ -97,7 +97,7 @@ export function Footer() {
         </div>
 
         <p className="mt-4 text-[10px] text-white/40 leading-relaxed">
-          Disclaimer: Demonstration platform for the Digital India Hackathon.
+          Disclaimer: Demonstration platform for blockchain land registry.
           Data shown may be simulated. Official land records are maintained by State Revenue Departments.
         </p>
       </div>
