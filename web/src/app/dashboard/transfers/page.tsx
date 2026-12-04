@@ -71,9 +71,11 @@ export default function DashboardTransfersPage() {
           parcelId,
         });
         setReports((r) => ({ ...r, [tid]: report }));
+      } else {
+        alert("No title document attached to this parcel yet.");
       }
-    } catch {
-      // no document
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Failed to run document check");
     }
   };
 

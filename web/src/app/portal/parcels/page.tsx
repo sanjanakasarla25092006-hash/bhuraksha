@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { ParcelCard } from "@/components/ParcelCard";
 import { FadeIn } from "@/components/PageTransition";
 import { connectWallet, getConnectedAddress } from "@/lib/wallet";
+import { DEMO_WALLETS } from "@/lib/demo-constants";
 import type { Parcel } from "@/lib/types";
 
 async function fetchParcelsByOwner(owner: string): Promise<Parcel[]> {
@@ -86,13 +87,24 @@ export default function PortalParcelsPage() {
               <p className="text-gov-muted text-sm mt-2 mb-6">
                 Your wallet address is your on-chain identity. Connect MetaMask to view parcels you own.
               </p>
-              <button
-                onClick={handleConnect}
-                disabled={connecting}
-                className="gov-btn-primary disabled:opacity-50"
-              >
-                {connecting ? "Connecting…" : "Connect Wallet"}
-              </button>
+              <div className="flex flex-wrap justify-center gap-3">
+                <button
+                  onClick={handleConnect}
+                  disabled={connecting}
+                  className="gov-btn-primary disabled:opacity-50"
+                >
+                  {connecting ? "Connecting…" : "Connect Wallet"}
+                </button>
+                <button
+                  onClick={() => {
+                    setWallet(DEMO_WALLETS.seller);
+                    load(DEMO_WALLETS.seller);
+                  }}
+                  className="gov-btn-secondary"
+                >
+                  Use Demo Seller Wallet
+                </button>
+              </div>
             </div>
           )}
 

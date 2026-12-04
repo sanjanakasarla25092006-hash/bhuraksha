@@ -6,6 +6,7 @@ import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
 import { bhumiApi } from "@/lib/api-client";
 import { connectWallet } from "@/lib/wallet";
+import { DEMO_WALLETS } from "@/lib/demo-constants";
 import type { TransferRequest } from "@/lib/types";
 import { shortenAddress } from "@/lib/wallet";
 
@@ -22,13 +23,19 @@ export default function ApprovalsPage() {
   useEffect(() => {
     connectWallet()
       .then(({ address }) => { setWallet(address); return load(address); })
-      .catch(() => load(""));
+      .catch(() => {
+        setWallet(DEMO_WALLETS.buyer);
+        return load(DEMO_WALLETS.buyer);
+      });
   }, []);
+
+  const resolveBuyerWallet = async () =>
+    wallet || (await connectWallet().then((r) => r.address).catch(() => DEMO_WALLETS.buyer));
 
   const approve = async (tid: number) => {
     setLoading(tid);
     try {
-      const addr = wallet || (await connectWallet()).address;
+      const addr = await resolveBuyerWallet();
       await bhumiApi.chainAction({ action: "buyerApprove", buyer: addr, transferId: tid });
       await load(addr);
     } catch (e) {
@@ -90,7 +97,7 @@ export default function ApprovalsPage() {
                     if (!reason) return;
                     setLoading(t.id);
                     try {
-                      const addr = wallet || (await connectWallet()).address;
+                      const addr = await resolveBuyerWallet();
                       await bhumiApi.chainAction({ action: "reject", actor: addr, transferId: t.id, reason });
                       await load(addr);
                     } catch (e) {
