@@ -1,9 +1,8 @@
 import { NextRequest } from "next/server";
 import { ok, fail } from "@/lib/api-utils";
 import { prisma } from "@/lib/db";
-import { mergeParcelWithMeta } from "@/lib/seed";
 import { ensureSeeded } from "@/lib/seed";
-import type { Parcel } from "@/lib/types";
+import type { Parcel, ParcelStatus } from "@/lib/types";
 
 export async function GET(req: NextRequest) {
   try {
@@ -13,26 +12,42 @@ export async function GET(req: NextRequest) {
     const owner = searchParams.get("owner")?.toLowerCase();
     const district = searchParams.get("district")?.toLowerCase();
 
-    const metas = await prisma.parcelMeta.findMany();
-    const simParcels = await prisma.simParcel.findMany();
-    
-    const allParcelIds = Array.from(new Set([
-      ...metas.map(m => m.id),
-      ...simParcels.map(sp => sp.id)
-    ]));
+    const [metas, simParcels] = await Promise.all([
+      prisma.parcelMeta.findMany(),
+      prisma.simParcel.findMany(),
+    ]);
+
+    const metaMap = new Map(metas.map((m) => [m.id, m]));
+    const simMap = new Map(simParcels.map((sp) => [sp.id, sp]));
+    const allParcelIds = Array.from(
+      new Set([...metas.map((m) => m.id), ...simParcels.map((sp) => sp.id)])
+    );
 
     const parcels: Parcel[] = [];
 
     for (const id of allParcelIds) {
-      const merged = await mergeParcelWithMeta(id);
-      if (!merged) continue;
+      const meta = metaMap.get(id);
+      const chain = simMap.get(id);
+      if (!chain && !meta) continue;
+      const merged: Parcel = {
+        id,
+        surveyNumber: chain?.surveyNumber ?? meta?.surveyNumber ?? "",
+        district: chain?.district ?? meta?.district ?? "",
+        geo: chain?.geo ?? `${meta?.lat},${meta?.lng}`,
+        area: chain?.area ?? meta?.area ?? 0,
+        documentHash: chain?.documentHash ?? "0x0",
+        registeredAt: chain?.registeredAt ?? 0,
+        status: (chain?.status ?? "Active") as ParcelStatus,
+        owner: chain?.ownerWallet ?? meta?.ownerWallet ?? "",
+        ulpin: meta?.ulpin ?? undefined,
+      };
       if (owner && merged.owner.toLowerCase() !== owner) continue;
       if (district && !merged.district.toLowerCase().includes(district)) continue;
       if (q) {
         const hay = `${merged.surveyNumber} ${merged.district} ${merged.ulpin ?? ""}`.toLowerCase();
         if (!hay.includes(q)) continue;
       }
-      parcels.push(merged as Parcel);
+      parcels.push(merged);
     }
 
     return ok(parcels);

@@ -293,19 +293,30 @@ export async function simListTransfers(filter?: {
   }));
 }
 
+let cachedChainCheck: { value: boolean; expiresAt: number } | null = null;
+
 export async function isChainAvailable(): Promise<boolean> {
+  const now = Date.now();
+  if (cachedChainCheck && now < cachedChainCheck.expiresAt) {
+    return cachedChainCheck.value;
+  }
   const rpc = process.env.NEXT_PUBLIC_CHAIN_RPC;
   const address = process.env.NEXT_PUBLIC_CONTRACT_ADDRESS;
-  if (!rpc || !address) return false;
+  if (!rpc || !address) {
+    cachedChainCheck = { value: false, expiresAt: now + 10_000 };
+    return false;
+  }
   try {
     const res = await fetch(rpc, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", method: "eth_blockNumber", params: [], id: 1 }),
-      signal: AbortSignal.timeout(2000),
+      signal: AbortSignal.timeout(1000),
     });
+    cachedChainCheck = { value: res.ok, expiresAt: now + 10_000 };
     return res.ok;
   } catch {
+    cachedChainCheck = { value: false, expiresAt: now + 10_000 };
     return false;
   }
 }

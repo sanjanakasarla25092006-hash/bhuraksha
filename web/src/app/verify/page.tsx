@@ -11,7 +11,7 @@ import { ULPINInput } from "@/components/ULPINInput";
 import { StatusBadge } from "@/components/StatusBadge";
 import { PageTransition } from "@/components/PageTransition";
 import Link from "next/link";
-import { getParcel } from "@/lib/data";
+import { getParcel, DEMO_PARCELS } from "@/lib/data";
 import { formatULPIN, normalizeULPIN, isValidULPIN } from "@/lib/utils";
 import { bhumiApi } from "@/lib/api-client";
 import { ULPIN_TO_PARCEL } from "@/lib/demo-constants";
@@ -29,14 +29,59 @@ function VerifyContent() {
   const [verified, setVerified] = useState(false);
   const [chainParcelId, setChainParcelId] = useState<number | null>(null);
   const [history, setHistory] = useState<TimelineEvent[]>([]);
+  const [copied, setCopied] = useState(false);
+
+  const selectUlpin = (raw: string) => {
+    const clean = normalizeULPIN(raw);
+    if (clean.length === 14) {
+      setSegments([clean.slice(0, 4), clean.slice(4, 8), clean.slice(8, 12), clean.slice(12, 14)]);
+      runVerify(clean);
+    }
+  };
 
   useEffect(() => {
     const ulpin = searchParams.get("ulpin");
-    if (ulpin && ulpin.length === 14) {
-      const segs = [ulpin.slice(0, 4), ulpin.slice(4, 8), ulpin.slice(8, 12), ulpin.slice(12, 14)];
-      setSegments(segs);
-      runVerify(ulpin);
+    if (ulpin && normalizeULPIN(ulpin).length === 14) {
+      selectUlpin(ulpin);
+      return;
     }
+
+    const q = searchParams.get("q")?.trim();
+    if (!q) return;
+
+    const normalizedQ = normalizeULPIN(q);
+    if (normalizedQ.length === 14) {
+      selectUlpin(normalizedQ);
+      return;
+    }
+
+    const ql = q.toLowerCase();
+    const localMatch = Object.values(DEMO_PARCELS).find(
+      (p) =>
+        p.surveyNo.toLowerCase().includes(ql) ||
+        p.district.toLowerCase().includes(ql) ||
+        p.state.toLowerCase().includes(ql) ||
+        p.ulpin.toLowerCase().includes(normalizedQ.toLowerCase())
+    );
+    if (localMatch) {
+      selectUlpin(localMatch.ulpin);
+      return;
+    }
+
+    bhumiApi
+      .getParcels(q)
+      .then((matches) => {
+        const hit = matches[0];
+        if (hit?.ulpin) {
+          selectUlpin(hit.ulpin);
+        } else {
+          setError(`No parcel found matching "${q}". Try a 14-digit ULPIN or survey number like 142/2A.`);
+        }
+      })
+      .catch(() => {
+        setError(`No parcel found matching "${q}".`);
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
 
   const runVerify = async (ulpin: string) => {
@@ -101,6 +146,23 @@ function VerifyContent() {
             >
               {loading ? "Verifying on blockchain..." : "Verify Now"}
             </button>
+            <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-gov-muted">Quick demo ULPINs:</span>
+              {[
+                { ulpin: "29KA0482017452", label: "29KA-0482-0174-52 (Medak)" },
+                { ulpin: "27MH1234056789", label: "27MH-1234-0567-89 (Pune)" },
+                { ulpin: "29KA0482017453", label: "29KA-0482-0174-53 (Lien)" },
+              ].map((sample) => (
+                <button
+                  key={sample.ulpin}
+                  type="button"
+                  onClick={() => selectUlpin(sample.ulpin)}
+                  className="px-2.5 py-1 rounded bg-gov-blue-light text-gov-blue hover:bg-gov-blue hover:text-white transition-colors font-mono"
+                >
+                  {sample.label}
+                </button>
+              ))}
+            </div>
           </div>
 
           {loading && (
@@ -186,10 +248,25 @@ function VerifyContent() {
                       <Download className="w-4 h-4" /> Download TrustSeal PDF
                     </button>
                   )}
-                  <button className="gov-btn-secondary flex items-center gap-2 text-sm">
-                    <Share2 className="w-4 h-4" /> Share
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const url = chainParcelId
+                        ? `${window.location.origin}/verify/${chainParcelId}`
+                        : `${window.location.origin}/verify?ulpin=${parcel.ulpin}`;
+                      navigator.clipboard?.writeText(url);
+                      setCopied(true);
+                      setTimeout(() => setCopied(false), 2000);
+                    }}
+                    className="gov-btn-secondary flex items-center gap-2 text-sm"
+                  >
+                    <Share2 className="w-4 h-4" /> {copied ? "Link Copied!" : "Share"}
                   </button>
-                  <button className="gov-btn-outline flex items-center gap-2 text-sm">
+                  <button
+                    type="button"
+                    onClick={() => window.print()}
+                    className="gov-btn-outline flex items-center gap-2 text-sm"
+                  >
                     <Printer className="w-4 h-4" /> Print
                   </button>
                 </div>

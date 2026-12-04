@@ -119,7 +119,7 @@ export default function HomePage() {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                  placeholder="e.g. 123/4 or Bengaluru Urban"
+                  placeholder="e.g. 142/2A, Medak, or 29KA0482017452"
                   className="gov-input mt-2"
                 />
                 <button
