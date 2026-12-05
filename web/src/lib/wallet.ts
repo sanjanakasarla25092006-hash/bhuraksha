@@ -1,6 +1,7 @@
 "use client";
 
 import { BrowserProvider, type Signer } from "ethers";
+import { DEMO_WALLETS } from "./demo-constants";
 
 const CHAIN_ID = Number(process.env.NEXT_PUBLIC_CHAIN_ID || 31337);
 
@@ -11,14 +12,45 @@ export async function connectWallet(): Promise<{ address: string; signer: Signer
   if (typeof window === "undefined" || !window.ethereum) {
     throw new Error("MetaMask not found. Install MetaMask or use demo mode.");
   }
-  await ensureCorrectNetwork();
-  if (!cachedProvider) {
-    cachedProvider = new BrowserProvider(window.ethereum);
+
+  cachedProvider = new BrowserProvider(window.ethereum);
+  const accounts = (await cachedProvider.send("eth_requestAccounts", [])) as string[];
+  if (!accounts || accounts.length === 0) {
+    throw new Error("No MetaMask account selected.");
   }
-  const accounts = await cachedProvider.send("eth_requestAccounts", []);
+
+  // Try switching to the configured network, but don't block wallet connection
+  // if the local Hardhat RPC isn't running (e.g. simulator or Vercel demo mode).
+  try {
+    await ensureCorrectNetwork();
+    cachedProvider = new BrowserProvider(window.ethereum);
+  } catch {
+    // Non-fatal: continue with connected MetaMask account
+  }
+
   const signer = await cachedProvider.getSigner();
   cachedAddress = accounts[0];
   return { address: accounts[0], signer };
+}
+
+export async function getAuthorizedAddress(): Promise<string | null> {
+  if (cachedAddress) return cachedAddress;
+  if (typeof window === "undefined" || !window.ethereum) return null;
+  try {
+    const accounts = (await window.ethereum.request({ method: "eth_accounts" })) as string[];
+    if (accounts && accounts.length > 0) {
+      cachedAddress = accounts[0];
+      return cachedAddress;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+export function setDemoAddress(addr: string = DEMO_WALLETS.seller): string {
+  cachedAddress = addr;
+  return cachedAddress;
 }
 
 export function getConnectedAddress(): string | null {

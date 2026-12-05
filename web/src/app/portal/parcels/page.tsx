@@ -8,7 +8,7 @@ import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
 import { ParcelCard } from "@/components/ParcelCard";
 import { FadeIn } from "@/components/PageTransition";
-import { connectWallet, getConnectedAddress } from "@/lib/wallet";
+import { connectWallet, getAuthorizedAddress, getConnectedAddress } from "@/lib/wallet";
 import { DEMO_WALLETS } from "@/lib/demo-constants";
 import type { Parcel } from "@/lib/types";
 
@@ -49,9 +49,16 @@ export default function PortalParcelsPage() {
     if (existing) {
       setWallet(existing);
       load(existing);
-    } else {
-      setLoading(false);
+      return;
     }
+    getAuthorizedAddress().then((addr) => {
+      if (addr) {
+        setWallet(addr);
+        load(addr);
+      } else {
+        setLoading(false);
+      }
+    });
   }, [load]);
 
   const handleConnect = async () => {
