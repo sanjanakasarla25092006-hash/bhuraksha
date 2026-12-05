@@ -9,26 +9,29 @@ export async function POST(req: NextRequest) {
   try {
     await ensureSeeded();
     const body = await req.json();
-    const { documentId, url, parcelId } = body as {
+    const { documentId, url, sha256: providedSha256, parcelId } = body as {
       documentId?: string;
       url?: string;
+      sha256?: string;
       parcelId?: number;
     };
 
-    let sha256Value: string | undefined;
+    let sha256Value: string | undefined = providedSha256;
     let docParcelId = parcelId;
 
     if (documentId) {
       const doc = await prisma.document.findUnique({ where: { id: documentId } });
-      if (!doc) return fail("Document not found", 404);
-      sha256Value = doc.sha256;
-      docParcelId = doc.parcelId;
-    } else if (url) {
+      if (!doc && !sha256Value) return fail("Document not found", 404);
+      if (doc) {
+        sha256Value = doc.sha256;
+        docParcelId = doc.parcelId;
+      }
+    } else if (url && !sha256Value) {
       const doc = await prisma.document.findFirst({ where: { storageUrl: url } });
       sha256Value = doc?.sha256;
       docParcelId = doc?.parcelId ?? parcelId;
-    } else {
-      return fail("documentId or url required");
+    } else if (!sha256Value) {
+      return fail("documentId, url, or sha256 required");
     }
 
     if (!sha256Value) return fail("Could not resolve document hash");

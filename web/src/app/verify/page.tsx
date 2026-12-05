@@ -3,7 +3,7 @@
 import { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Download, Share2, Printer, QrCode as QrCodeIcon, ShieldX } from "lucide-react";
+import { Download, Share2, Printer, QrCode as QrCodeIcon, ShieldX, FileCheck2 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
@@ -16,9 +16,10 @@ import { formatULPIN, normalizeULPIN, isValidULPIN } from "@/lib/utils";
 import { bhumiApi } from "@/lib/api-client";
 import { ULPIN_TO_PARCEL } from "@/lib/demo-constants";
 import type { Parcel } from "@/lib/data";
-import type { TimelineEvent } from "@/lib/types";
+import type { TimelineEvent, AiReport } from "@/lib/types";
 import { OwnershipTimeline } from "@/components/OwnershipTimeline";
 import { QrCode } from "@/components/QrCode";
+import { DocumentIntegrityReport } from "@/components/DocumentIntegrityReport";
 
 function VerifyContent() {
   const searchParams = useSearchParams();
@@ -30,6 +31,35 @@ function VerifyContent() {
   const [chainParcelId, setChainParcelId] = useState<number | null>(null);
   const [history, setHistory] = useState<TimelineEvent[]>([]);
   const [copied, setCopied] = useState(false);
+  const [docFile, setDocFile] = useState<File | null>(null);
+  const [docParcelId, setDocParcelId] = useState<string>("");
+  const [docLoading, setDocLoading] = useState(false);
+  const [docError, setDocError] = useState("");
+  const [docReport, setDocReport] = useState<AiReport | null>(null);
+
+  const handleVerifyDocument = async () => {
+    if (!docFile) return;
+    setDocLoading(true);
+    setDocError("");
+    setDocReport(null);
+    try {
+      const buf = await docFile.arrayBuffer();
+      const digest = await crypto.subtle.digest("SHA-256", buf);
+      const hex = Array.from(new Uint8Array(digest))
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("");
+      const sha256 = `0x${hex}`;
+      const report = await bhumiApi.verifyDocument({
+        sha256,
+        parcelId: docParcelId ? Number(docParcelId) : undefined,
+      });
+      setDocReport(report);
+    } catch (e) {
+      setDocError(e instanceof Error ? e.message : "Document verification failed");
+    } finally {
+      setDocLoading(false);
+    }
+  };
 
   const selectUlpin = (raw: string) => {
     const clean = normalizeULPIN(raw);
@@ -285,6 +315,71 @@ function VerifyContent() {
               </motion.div>
             )}
           </AnimatePresence>
+
+          <div className="gov-card-elevated p-6 md:p-8 mt-8">
+            <div className="flex items-center gap-2 mb-1">
+              <FileCheck2 className="w-5 h-5 text-gov-blue" />
+              <h2 className="font-semibold text-gov-navy">Verify Title Document (AI & SHA-256 Forgery Check)</h2>
+            </div>
+            <p className="text-gov-muted text-sm mb-5">
+              Upload any sale deed PDF or image to detect tampering, pasted seals, or on-chain hash mismatches.
+            </p>
+
+            <div className="grid md:grid-cols-2 gap-4">
+              <div>
+                <label className="metric-label" htmlFor="doc-file">Title Deed (PDF / Image)</label>
+                <input
+                  id="doc-file"
+                  type="file"
+                  accept="image/*,.pdf"
+                  onChange={(e) => {
+                    setDocFile(e.target.files?.[0] ?? null);
+                    setDocReport(null);
+                    setDocError("");
+                  }}
+                  className="gov-input mt-2"
+                />
+              </div>
+              <div>
+                <label className="metric-label" htmlFor="doc-parcel">Compare On-Chain Hash (Optional)</label>
+                <select
+                  id="doc-parcel"
+                  value={docParcelId}
+                  onChange={(e) => setDocParcelId(e.target.value)}
+                  className="gov-input mt-2"
+                >
+                  <option value="">Standalone AI Forensic Scan</option>
+                  <option value="1">Parcel #1 · Medak (29KA-0482-0174-52)</option>
+                  <option value="2">Parcel #2 · Pune (27MH-1234-0567-89)</option>
+                  <option value="3">Parcel #3 · Medak (29KA-0482-0174-53)</option>
+                </select>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={handleVerifyDocument}
+              disabled={!docFile || docLoading}
+              className="gov-btn-primary mt-5 disabled:opacity-40"
+            >
+              {docLoading ? "Analyzing document…" : "Verify Document"}
+            </button>
+
+            {docError && (
+              <div className="mt-4 p-4 rounded-card bg-red-50 border border-red-200 text-sm text-red-700">
+                {docError}
+              </div>
+            )}
+
+            {docReport && (
+              <div className="mt-5">
+                <DocumentIntegrityReport report={docReport} />
+                <p className="text-xs text-gov-muted mt-2 font-mono break-all">
+                  SHA-256: {docReport.sha256}
+                </p>
+              </div>
+            )}
+          </div>
         </div>
       </section>
     </PageTransition>

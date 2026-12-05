@@ -62,12 +62,19 @@ export default function DashboardTransfersPage() {
     }
   };
 
-  const runDocCheck = async (tid: number, parcelId: number) => {
+  const runDocCheck = async (tid: number, parcelId: number, fallbackHash?: string) => {
     try {
       const data = await bhumiApi.getParcel(parcelId);
       if (data.document) {
         const report = await bhumiApi.verifyDocument({
           url: data.document.url,
+          sha256: data.document.sha256,
+          parcelId,
+        });
+        setReports((r) => ({ ...r, [tid]: report }));
+      } else if (fallbackHash) {
+        const report = await bhumiApi.verifyDocument({
+          sha256: fallbackHash,
           parcelId,
         });
         setReports((r) => ({ ...r, [tid]: report }));
@@ -105,7 +112,7 @@ export default function DashboardTransfersPage() {
               {reports[t.id] && <div className="mt-4"><DocumentIntegrityReport report={reports[t.id]} /></div>}
 
               <div className="flex gap-3 mt-4 flex-wrap">
-                <button onClick={() => runDocCheck(t.id, t.parcelId)} className="gov-btn-secondary text-sm">
+                <button onClick={() => runDocCheck(t.id, t.parcelId, t.newDocumentHash)} className="gov-btn-secondary text-sm">
                   Run AI Integrity Check
                 </button>
                 <button

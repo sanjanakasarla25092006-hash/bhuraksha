@@ -43,7 +43,7 @@ export const bhumiApi = {
     return api<UploadResult>("/api/upload", { method: "POST", body: form });
   },
 
-  verifyDocument: (body: { documentId?: string; url?: string; parcelId?: number }) =>
+  verifyDocument: (body: { documentId?: string; url?: string; sha256?: string; parcelId?: number }) =>
     api<AiReport>("/api/ai/verify-doc", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
