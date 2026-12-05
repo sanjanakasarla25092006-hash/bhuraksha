@@ -160,6 +160,18 @@ function createMemDelegate(model: ModelName) {
       table()[idx] = { ...table()[idx], ...args.update };
       return { ...table()[idx] };
     },
+    async deleteMany(args?: { where?: Row }) {
+      const rows = table();
+      if (!args?.where) {
+        const count = rows.length;
+        getMemTables()[model] = [];
+        return { count };
+      }
+      const kept = rows.filter((r) => !matchesWhere(r, args.where));
+      const count = rows.length - kept.length;
+      getMemTables()[model] = kept;
+      return { count };
+    },
     async aggregate(args?: { _max?: Record<string, boolean> }) {
       const rows = table();
       const result: Record<string, Record<string, unknown>> = {};

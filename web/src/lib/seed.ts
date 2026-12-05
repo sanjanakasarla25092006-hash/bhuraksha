@@ -159,3 +159,16 @@ export async function ensureSeeded(): Promise<void> {
   if (count === 0) await seedDatabase();
   seeded = true;
 }
+
+export async function resetDatabase(): Promise<void> {
+  await prisma.fraudAlert.deleteMany();
+  await prisma.document.deleteMany();
+  await prisma.transferMeta.deleteMany();
+  await prisma.simTransfer.deleteMany();
+  await prisma.chainEvent.deleteMany();
+  await prisma.simParcel.deleteMany();
+  await prisma.parcelMeta.deleteMany();
+  seeded = false;
+  await seedDatabase();
+  seeded = true;
+}

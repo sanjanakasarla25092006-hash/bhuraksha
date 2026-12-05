@@ -26,19 +26,9 @@ function TransferContent() {
   const [submitting, setSubmitting] = useState(false);
   const [loadingParcel, setLoadingParcel] = useState(false);
   const [parcelError, setParcelError] = useState("");
+  const [resetting, setResetting] = useState(false);
 
-  useEffect(() => {
-    const id = searchParams.get("parcelId");
-    if (id) setParcelId(id);
-  }, [searchParams]);
-
-  useEffect(() => {
-    const id = Number(parcelId);
-    if (!id || Number.isNaN(id)) {
-      setParcel(null);
-      setParcelError("");
-      return;
-    }
+  const loadParcelById = (id: number) => {
     setLoadingParcel(true);
     setParcelError("");
     bhumiApi
@@ -52,6 +42,39 @@ function TransferContent() {
         setParcelError(e instanceof Error ? e.message : "Parcel not found");
       })
       .finally(() => setLoadingParcel(false));
+  };
+
+  const handleResetDemo = async () => {
+    setResetting(true);
+    try {
+      await fetch("/api/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reset: true }),
+      });
+      setStep("input");
+      setBlockReason("");
+      const id = Number(parcelId) || 1;
+      setParcelId(String(id));
+      loadParcelById(id);
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  useEffect(() => {
+    const id = searchParams.get("parcelId");
+    if (id) setParcelId(id);
+  }, [searchParams]);
+
+  useEffect(() => {
+    const id = Number(parcelId);
+    if (!id || Number.isNaN(id)) {
+      setParcel(null);
+      setParcelError("");
+      return;
+    }
+    loadParcelById(id);
   }, [parcelId]);
 
   const handleSubmit = async () => {
@@ -113,7 +136,17 @@ function TransferContent() {
                 exit={{ opacity: 0 }}
                 className="gov-card-elevated p-6 md:p-8"
               >
-                <p className="metric-label mb-4">Step 1 — Select Parcel</p>
+                <div className="flex items-center justify-between mb-4">
+                  <p className="metric-label">Step 1 — Select Parcel</p>
+                  <button
+                    type="button"
+                    onClick={handleResetDemo}
+                    disabled={resetting}
+                    className="text-xs text-gov-blue hover:underline font-medium disabled:opacity-40"
+                  >
+                    {resetting ? "Resetting…" : "Reset Demo Parcels"}
+                  </button>
+                </div>
                 <label className="metric-label" htmlFor="parcel-id">Parcel ID</label>
                 <input
                   id="parcel-id"
@@ -223,9 +256,18 @@ function TransferContent() {
                 <ShieldX className="w-14 h-14 text-red-600 mx-auto mb-4" />
                 <h2 className="text-xl font-bold text-center text-red-800">Transfer Blocked</h2>
                 <p className="text-center text-red-700 mt-2">{blockReason}</p>
-                <button onClick={() => setStep("input")} className="gov-btn-primary mx-auto mt-6 block">
-                  Try Again
-                </button>
+                <div className="flex flex-wrap justify-center gap-3 mt-6">
+                  <button onClick={() => setStep("input")} className="gov-btn-primary">
+                    Try Another Parcel
+                  </button>
+                  <button
+                    onClick={handleResetDemo}
+                    disabled={resetting}
+                    className="gov-btn-secondary disabled:opacity-40"
+                  >
+                    {resetting ? "Resetting…" : "Reset Demo State"}
+                  </button>
+                </div>
               </motion.div>
             )}
 
