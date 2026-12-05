@@ -15,8 +15,27 @@ export async function POST(req: NextRequest) {
 
     switch (action) {
       case "initiate": {
-        const { seller, parcelId, buyer, newDocumentHash } = body;
+        const { seller, parcelId, buyer, newDocumentHash, docUrl } = body;
         const result = await sim.simInitiateTransfer(seller, parcelId, buyer, newDocumentHash);
+        if (docUrl && newDocumentHash) {
+          const existingDoc = await prisma.document.findFirst({
+            where: { parcelId, sha256: newDocumentHash },
+          });
+          if (!existingDoc) {
+            const doc = await prisma.document.create({
+              data: {
+                parcelId,
+                storageUrl: docUrl,
+                sha256: newDocumentHash,
+                uploadedBy: seller.toLowerCase(),
+              },
+            });
+            await prisma.parcelMeta.update({
+              where: { id: parcelId },
+              data: { currentDocId: doc.id },
+            });
+          }
+        }
         await prisma.transferMeta.upsert({
           where: { id: result.transferId },
           create: {

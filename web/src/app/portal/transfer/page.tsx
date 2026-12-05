@@ -25,6 +25,7 @@ function TransferContent() {
   const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [loadingParcel, setLoadingParcel] = useState(false);
+  const [parcelError, setParcelError] = useState("");
 
   useEffect(() => {
     const id = searchParams.get("parcelId");
@@ -35,13 +36,21 @@ function TransferContent() {
     const id = Number(parcelId);
     if (!id || Number.isNaN(id)) {
       setParcel(null);
+      setParcelError("");
       return;
     }
     setLoadingParcel(true);
+    setParcelError("");
     bhumiApi
       .getParcel(id)
-      .then((data) => setParcel(data.parcel))
-      .catch(() => setParcel(null))
+      .then((data) => {
+        setParcel(data.parcel);
+        setParcelError("");
+      })
+      .catch((e) => {
+        setParcel(null);
+        setParcelError(e instanceof Error ? e.message : "Parcel not found");
+      })
       .finally(() => setLoadingParcel(false));
   }, [parcelId]);
 
@@ -59,18 +68,26 @@ function TransferContent() {
     setSubmitting(true);
     try {
       let documentHash = "0x" + "e".repeat(64);
+      let docUrl: string | undefined;
       if (file) {
         const upload = await bhumiApi.uploadDocument(file, id);
         documentHash = upload.sha256;
+        docUrl = upload.url;
       }
 
-      const seller = (await connectWallet().catch(() => null))?.address ?? DEMO_WALLETS.seller;
+      const connected = (await connectWallet().catch(() => null))?.address;
+      const seller =
+        connected && parcel?.owner && connected.toLowerCase() === parcel.owner.toLowerCase()
+          ? connected
+          : parcel?.owner || DEMO_WALLETS.seller;
+
       const result = await bhumiApi.chainAction({
         action: "initiate",
         seller,
         parcelId: id,
         buyer: buyerWallet,
         newDocumentHash: documentHash,
+        docUrl,
       });
       setTransferId(result.transferId ?? null);
       await bhumiApi.scanFraud({ transferId: result.transferId, parcelId: id });
@@ -104,12 +121,38 @@ function TransferContent() {
                   min={1}
                   value={parcelId}
                   onChange={(e) => setParcelId(e.target.value)}
-                  placeholder="Enter on-chain parcel ID"
+                  placeholder="Enter on-chain parcel ID (e.g. 1)"
                   className="gov-input mt-2"
                 />
 
+                <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
+                  <span className="text-gov-muted">Quick select:</span>
+                  {[
+                    { id: "1", label: "Parcel #1 · Medak (Active)" },
+                    { id: "2", label: "Parcel #2 · Pune (InTransfer)" },
+                    { id: "3", label: "Parcel #3 · Medak (Active)" },
+                  ].map((p) => (
+                    <button
+                      key={p.id}
+                      type="button"
+                      onClick={() => setParcelId(p.id)}
+                      className={`px-2.5 py-1 rounded font-mono transition-colors ${
+                        parcelId === p.id
+                          ? "bg-gov-blue text-white"
+                          : "bg-gov-blue-light text-gov-blue hover:bg-gov-blue hover:text-white"
+                      }`}
+                    >
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+
                 {loadingParcel && (
                   <p className="text-sm text-gov-muted mt-3">Loading parcel details…</p>
+                )}
+
+                {parcelError && !loadingParcel && (
+                  <p className="text-sm text-red-600 mt-3">{parcelError}</p>
                 )}
 
                 {parcel && !loadingParcel && (
@@ -148,11 +191,21 @@ function TransferContent() {
 
                 <button
                   onClick={handleSubmit}
-                  disabled={!parcelId || !file || submitting || !parcel || parcel.status === "InTransfer"}
+                  disabled={!parcelId || !file || submitting || !parcel}
                   className="gov-btn-primary mt-8 flex items-center gap-2 disabled:opacity-40"
                 >
                   {submitting ? "Initiating on blockchain…" : "Initiate Transfer"} <ArrowRight className="w-4 h-4" />
                 </button>
+
+                {(!parcelId || !parcel || !file) && (
+                  <p className="text-xs text-amber-700 mt-2">
+                    {!parcelId
+                      ? "Enter or quick-select a Parcel ID (e.g. 1)."
+                      : !parcel
+                      ? "Waiting for valid parcel details."
+                      : "Upload a title deed PDF or image to enable Initiate Transfer."}
+                  </p>
+                )}
 
                 <p className="text-xs text-gov-muted mt-4 gov-disclaimer">
                   Seller signs first. Buyer and registrar must approve before ownership moves on-chain.
