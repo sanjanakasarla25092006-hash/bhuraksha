@@ -3,17 +3,33 @@
 import { useEffect, useState } from "react";
 import type { FraudAlert } from "@/lib/types";
 import { bhumiApi } from "@/lib/api-client";
-import { AlertTriangle, Terminal, ShieldAlert } from "lucide-react";
+import { AlertTriangle, Terminal, ShieldAlert, CheckCircle2 } from "lucide-react";
 
 export function FraudFeed({ refreshMs = 5000 }: { refreshMs?: number }) {
   const [alerts, setAlerts] = useState<FraudAlert[]>([]);
+  const [resolvingId, setResolvingId] = useState<string | null>(null);
+
+  const load = () => bhumiApi.getFraudAlerts().then(setAlerts).catch(() => {});
 
   useEffect(() => {
-    const load = () => bhumiApi.getFraudAlerts().then(setAlerts).catch(() => {});
     load();
     const id = setInterval(load, refreshMs);
     return () => clearInterval(id);
   }, [refreshMs]);
+
+  const resolveAlert = async (id: string) => {
+    setResolvingId(id);
+    try {
+      await fetch("/api/fraud", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id, resolved: true }),
+      });
+      await load();
+    } finally {
+      setResolvingId(null);
+    }
+  };
 
   if (alerts.length === 0) {
     return (
@@ -64,6 +80,15 @@ export function FraudFeed({ refreshMs = 5000 }: { refreshMs?: number }) {
                   <span className="inline-block w-2 h-2 rounded-full bg-current mr-1 animate-pulse" />
                   {a.severity} THREAT
                 </p>
+                <button
+                  type="button"
+                  onClick={() => resolveAlert(a.id)}
+                  disabled={resolvingId === a.id}
+                  className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white transition-colors disabled:opacity-40"
+                >
+                  <CheckCircle2 className="w-3 h-3" />
+                  {resolvingId === a.id ? "Resolving…" : "Resolve"}
+                </button>
               </div>
             </div>
           </div>

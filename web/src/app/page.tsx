@@ -138,8 +138,8 @@ export default function HomePage() {
           <div className="gov-notice flex items-start gap-3">
             <CheckCircle2 className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
             <p>
-              <strong>Demo platform:</strong> BhuRaksha uses a local Hardhat node for on-chain records.
-              The chain is the source of truth; off-chain data mirrors it for search and files.
+              <strong>Tamper-Evident Land Ledger:</strong> Every parcel combines GIS satellite boundaries,
+              on-chain SHA-256 deed anchoring, 3-of-3 party signatures, and live AI forgery detection.
             </p>
           </div>
         </div>
@@ -151,6 +151,40 @@ export default function HomePage() {
                 <div key={stat.label} className="text-center md:text-left">
                   <p className="text-2xl md:text-3xl font-bold text-gov-blue">{stat.value}</p>
                   <p className="text-sm text-gov-muted mt-1">{stat.label}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
+        <section className="py-10 px-4 md:px-8 bg-white border-b border-gov-border">
+          <div className="max-w-7xl mx-auto">
+            <h2 className="gov-section-title mb-2">How BhuRaksha Protects Every Property</h2>
+            <p className="text-gov-muted mb-6 pl-5 text-sm">
+              A clear, three-step safeguard from registration to instant citizen verification
+            </p>
+            <div className="grid md:grid-cols-3 gap-5">
+              {[
+                {
+                  step: "01 · REGISTER & GEO-ANCHOR",
+                  title: "Satellite Boundary + SHA-256 Hash",
+                  desc: "Registrars mint each parcel as an immutable on-chain record linked to its GPS coordinates and cryptographic document hash.",
+                },
+                {
+                  step: "02 · 3-OF-3 TRANSFER LOCK",
+                  title: "Seller, Buyer & Registrar Sign-Off",
+                  desc: "Initiating a sale locks the parcel to InTransfer on-chain, blocking duplicate sales until buyer and registrar sign.",
+                },
+                {
+                  step: "03 · AI GATE & QR VERIFY",
+                  title: "Pre-Ledger Forgery Block & 5s Lookup",
+                  desc: "AI forensics and SHA-256 checks flag tampered deeds before finalization, while anyone can verify ownership via QR.",
+                },
+              ].map((item) => (
+                <div key={item.step} className="gov-card p-5 border-t-4 border-t-gov-blue">
+                  <p className="font-mono text-xs font-bold text-gov-saffron mb-1">{item.step}</p>
+                  <h3 className="font-semibold text-gov-navy mb-2">{item.title}</h3>
+                  <p className="text-sm text-gov-muted leading-relaxed">{item.desc}</p>
                 </div>
               ))}
             </div>
@@ -203,7 +237,7 @@ export default function HomePage() {
           <div className="max-w-7xl mx-auto">
             <FadeIn>
               <h2 className="gov-section-title mb-2">Registered Parcels</h2>
-              <p className="text-gov-muted mb-8 pl-5">Live records from the on-chain registry</p>
+              <p className="text-gov-muted mb-8 pl-5">Live satellite-mapped records from the on-chain registry</p>
             </FadeIn>
 
             {parcelsLoading && (

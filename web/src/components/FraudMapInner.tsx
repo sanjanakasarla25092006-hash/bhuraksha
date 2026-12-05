@@ -7,7 +7,7 @@ import type { Parcel } from "@/lib/types";
 import "leaflet/dist/leaflet.css";
 
 import LayerMenu from "./map/LayerMenu";
-import { BASEMAPS } from "./map/constants";
+import { BASEMAPS, HYBRID_LABELS_URL } from "./map/constants";
 import { LocationIcon } from "./map/MapIcons";
 import SearchBar from "./map/SearchBar";
 
@@ -74,8 +74,25 @@ function MapBoundsUpdater({ parcels }: { parcels: Parcel[] }) {
   return null;
 }
 
-export default function FraudMapInner({ parcels }: { parcels: Parcel[] }) {
-  const [currentBaseMap, setCurrentBaseMap] = useState("standard");
+export default function FraudMapInner({
+  parcels,
+  flaggedParcelIds = [],
+  baseMap,
+  onBaseMapChange,
+}: {
+  parcels: Parcel[];
+  flaggedParcelIds?: number[];
+  baseMap?: "satellite" | "standard" | "terrain";
+  onBaseMapChange?: (key: "satellite" | "standard" | "terrain") => void;
+}) {
+  const [internalBaseMap, setInternalBaseMap] = useState("satellite");
+  const currentBaseMap = baseMap ?? internalBaseMap;
+  const setCurrentBaseMap = (k: string) => {
+    setInternalBaseMap(k);
+    if (onBaseMapChange && (k === "satellite" || k === "standard" || k === "terrain")) {
+      onBaseMapChange(k);
+    }
+  };
   const [showLayerMenu, setShowLayerMenu] = useState(false);
   const layerMenuRef = useRef<HTMLDivElement>(null);
 
@@ -140,9 +157,22 @@ export default function FraudMapInner({ parcels }: { parcels: Parcel[] }) {
           url={activeBaseMap.url}
           maxZoom={activeBaseMap.maxZoom}
         />
+        {activeBaseMap.key === "satellite" && (
+          <TileLayer
+            key="hybrid-labels"
+            url={HYBRID_LABELS_URL}
+            maxZoom={19}
+            opacity={0.85}
+          />
+        )}
         {filteredParcels.map((p) => {
           const [lat, lng] = p.geo.split(",").map(Number);
-          const color = p.status === "InTransfer" ? "#FF9933" : "#138808";
+          const isFlagged = flaggedParcelIds.includes(p.id);
+          const color = isFlagged
+            ? "#DC2626"
+            : p.status === "InTransfer"
+            ? "#F59E0B"
+            : "#16A34A";
           
           // Calculate an artificial boundary based on area. 1 degree lat = ~364,000 ft.
           const side = Math.sqrt(p.area);

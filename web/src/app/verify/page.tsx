@@ -20,6 +20,7 @@ import type { TimelineEvent, AiReport } from "@/lib/types";
 import { OwnershipTimeline } from "@/components/OwnershipTimeline";
 import { QrCode } from "@/components/QrCode";
 import { DocumentIntegrityReport } from "@/components/DocumentIntegrityReport";
+import { ParcelSatellitePreview } from "@/components/ParcelSatellitePreview";
 
 function VerifyContent() {
   const searchParams = useSearchParams();
@@ -29,6 +30,7 @@ function VerifyContent() {
   const [loading, setLoading] = useState(false);
   const [verified, setVerified] = useState(false);
   const [chainParcelId, setChainParcelId] = useState<number | null>(null);
+  const [parcelGeo, setParcelGeo] = useState<string>("17.75,78.05");
   const [history, setHistory] = useState<TimelineEvent[]>([]);
   const [copied, setCopied] = useState(false);
   const [docFile, setDocFile] = useState<File | null>(null);
@@ -142,10 +144,13 @@ function VerifyContent() {
       try {
         const chainData = await bhumiApi.getParcel(parcelId);
         setChainParcelId(parcelId);
+        setParcelGeo(chainData.parcel.geo || "17.75,78.05");
         setHistory(chainData.history);
       } catch {
-        // chain data optional
+        setParcelGeo(normalized === "27MH1234056789" ? "18.52,73.85" : "17.75,78.05");
       }
+    } else {
+      setParcelGeo(normalized === "27MH1234056789" ? "18.52,73.85" : "17.75,78.05");
     }
 
     setParcel(result);
@@ -242,6 +247,15 @@ function VerifyContent() {
                       <QrCodeIcon className="w-14 h-14 text-gov-blue" />
                     )}
                   </div>
+                </div>
+
+                <div className="mb-6 rounded-card overflow-hidden border border-gov-border">
+                  <ParcelSatellitePreview
+                    geo={parcelGeo}
+                    surveyNumber={parcel.surveyNo}
+                    status={parcel.status === "pending_transfer" ? "InTransfer" : "Active"}
+                    heightClass="h-44"
+                  />
                 </div>
 
                 <div className="grid md:grid-cols-2 gap-4 mb-6">

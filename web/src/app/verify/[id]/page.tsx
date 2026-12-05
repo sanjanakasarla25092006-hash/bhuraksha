@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { OwnershipTimeline } from "@/components/OwnershipTimeline";
 import { QrCode } from "@/components/QrCode";
 import { DocumentIntegrityReport } from "@/components/DocumentIntegrityReport";
+import { ParcelSatellitePreview } from "@/components/ParcelSatellitePreview";
 import { bhumiApi } from "@/lib/api-client";
 import type { Parcel, TimelineEvent, AiReport } from "@/lib/types";
 import { shortenAddress } from "@/lib/wallet";
@@ -60,7 +61,14 @@ export default function VerifyByIdPage() {
 
           {parcel && (
             <div className="space-y-6">
-              <div className="gov-card-elevated p-6 md:p-8">
+              <div className="gov-card-elevated overflow-hidden">
+                <ParcelSatellitePreview
+                  geo={parcel.geo}
+                  surveyNumber={parcel.surveyNumber}
+                  status={parcel.status}
+                  heightClass="h-56"
+                />
+                <div className="p-6 md:p-8">
                 <div className="flex flex-col md:flex-row justify-between gap-6">
                   <div>
                     <div className="flex items-center gap-2 text-gov-green font-bold mb-3">
@@ -93,6 +101,7 @@ export default function VerifyByIdPage() {
                   <Link href={`/portal/transfer?parcelId=${parcel.id}`} className="gov-btn-secondary text-sm">
                     Initiate Transfer
                   </Link>
+                </div>
                 </div>
               </div>
 
