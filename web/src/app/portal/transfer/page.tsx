@@ -12,7 +12,7 @@ import { TransferTimeline } from "@/components/TransferTimeline";
 import { PageTransition } from "@/components/PageTransition";
 import { bhumiApi } from "@/lib/api-client";
 import { DEMO_WALLETS } from "@/lib/demo-constants";
-import { connectWallet } from "@/lib/wallet";
+import { getAuthorizedAddress } from "@/lib/wallet";
 import type { Parcel } from "@/lib/types";
 
 function TransferContent() {
@@ -106,7 +106,7 @@ function TransferContent() {
         docUrl = upload.url;
       }
 
-      const connected = (await connectWallet().catch(() => null))?.address;
+      const connected = await getAuthorizedAddress();
       const seller =
         connected && parcel?.owner && connected.toLowerCase() === parcel.owner.toLowerCase()
           ? connected

@@ -8,7 +8,7 @@ import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
 import { bhumiApi } from "@/lib/api-client";
 import { DEMO_WALLETS } from "@/lib/demo-constants";
-import { connectWallet } from "@/lib/wallet";
+import { getAuthorizedAddress } from "@/lib/wallet";
 
 export default function RegisterParcelPage() {
   const [form, setForm] = useState({
@@ -52,7 +52,7 @@ export default function RegisterParcelPage() {
         docUrl = upload.url;
       }
 
-      const registrar = (await connectWallet().catch(() => null))?.address ?? DEMO_WALLETS.registrar;
+      const registrar = (await getAuthorizedAddress()) ?? DEMO_WALLETS.registrar;
 
       const res = await bhumiApi.chainAction({
         action: "register",

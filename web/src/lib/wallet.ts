@@ -13,23 +13,31 @@ export async function connectWallet(): Promise<{ address: string; signer: Signer
     throw new Error("MetaMask not found. Install MetaMask or use demo mode.");
   }
 
-  cachedProvider = new BrowserProvider(window.ethereum);
-  const accounts = (await cachedProvider.send("eth_requestAccounts", [])) as string[];
+  // Fast path: if already authorized, return immediately without stalling
+  const existing = await getAuthorizedAddress();
+  if (existing) {
+    cachedProvider = new BrowserProvider(window.ethereum);
+    const signer = await cachedProvider.getSigner(existing);
+    return { address: existing, signer };
+  }
+
+  const accounts = (await Promise.race([
+    window.ethereum.request({ method: "eth_requestAccounts" }),
+    new Promise<never>((_, reject) =>
+      setTimeout(
+        () => reject(new Error("MetaMask approval timed out — click the MetaMask fox icon in Chrome to approve.")),
+        12_000
+      )
+    ),
+  ])) as string[];
+
   if (!accounts || accounts.length === 0) {
     throw new Error("No MetaMask account selected.");
   }
 
-  // Try switching to the configured network, but don't block wallet connection
-  // if the local Hardhat RPC isn't running (e.g. simulator or Vercel demo mode).
-  try {
-    await ensureCorrectNetwork();
-    cachedProvider = new BrowserProvider(window.ethereum);
-  } catch {
-    // Non-fatal: continue with connected MetaMask account
-  }
-
-  const signer = await cachedProvider.getSigner();
   cachedAddress = accounts[0];
+  cachedProvider = new BrowserProvider(window.ethereum);
+  const signer = await cachedProvider.getSigner(accounts[0]);
   return { address: accounts[0], signer };
 }
 

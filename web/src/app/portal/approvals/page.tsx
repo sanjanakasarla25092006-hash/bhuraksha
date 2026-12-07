@@ -7,7 +7,7 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
 import { bhumiApi } from "@/lib/api-client";
-import { connectWallet, shortenAddress } from "@/lib/wallet";
+import { connectWallet, getAuthorizedAddress, shortenAddress } from "@/lib/wallet";
 import { DEMO_WALLETS } from "@/lib/demo-constants";
 import type { TransferRequest } from "@/lib/types";
 
@@ -23,10 +23,11 @@ export default function ApprovalsPage() {
   };
 
   useEffect(() => {
-    connectWallet()
-      .then(({ address }) => {
-        setWallet(address);
-        return load(address);
+    getAuthorizedAddress()
+      .then((address) => {
+        const active = address || DEMO_WALLETS.buyer;
+        setWallet(active);
+        return load(active);
       })
       .catch(() => {
         setWallet(DEMO_WALLETS.buyer);
