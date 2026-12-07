@@ -6,15 +6,17 @@ import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
+import { SignatureBiometricPad } from "@/components/SignatureBiometricPad";
 import { bhumiApi } from "@/lib/api-client";
 import { connectWallet, getAuthorizedAddress, shortenAddress } from "@/lib/wallet";
 import { DEMO_WALLETS } from "@/lib/demo-constants";
 import { useLanguage } from "@/lib/i18n";
-import type { TransferRequest } from "@/lib/types";
+import type { PartyProof, TransferRequest } from "@/lib/types";
 
 export default function ApprovalsPage() {
   const { t } = useLanguage();
   const [transfers, setTransfers] = useState<TransferRequest[]>([]);
+  const [buyerProofs, setBuyerProofs] = useState<Record<number, PartyProof | null>>({});
   const [wallet, setWallet] = useState(DEMO_WALLETS.buyer);
   const [loading, setLoading] = useState<number | null>(null);
   const [receipt, setReceipt] = useState<string>("");
@@ -44,11 +46,23 @@ export default function ApprovalsPage() {
   };
 
   const approve = async (tid: number) => {
+    const buyerProof = buyerProofs[tid];
+    if (!buyerProof) {
+      alert("Please sign or complete Fingerprint / Iris / OTP verification before approving.");
+      return;
+    }
     setLoading(tid);
     setReceipt("");
     try {
-      const res = await bhumiApi.chainAction({ action: "buyerApprove", buyer: wallet, transferId: tid });
-      setReceipt(`Transfer #${tid} signed by Buyer (${shortenAddress(wallet)}). Tx: ${res.txHash}`);
+      const res = await bhumiApi.chainAction({
+        action: "buyerApprove",
+        buyer: wallet,
+        transferId: tid,
+        buyerProof,
+      });
+      setReceipt(
+        `Transfer #${tid} verified by Buyer (${buyerProof.label}) for ${shortenAddress(wallet)}. Tx: ${res.txHash}`
+      );
       await load(wallet);
     } catch (e) {
       alert(e instanceof Error ? e.message : "Approval failed");
@@ -144,29 +158,61 @@ export default function ApprovalsPage() {
           )}
 
           {transfers.map((tItem) => (
-            <div key={tItem.id} className="gov-card p-5 flex justify-between items-center gap-4 flex-wrap">
-              <div>
-                <p className="font-semibold">Transfer #{tItem.id} · {t.parcelWord} #{tItem.parcelId}</p>
-                <p className="text-sm text-gov-muted">
-                  {shortenAddress(tItem.seller)} → {shortenAddress(tItem.buyer)}
-                </p>
+            <div key={tItem.id} className="gov-card p-5 space-y-4">
+              <div className="flex justify-between items-center gap-4 flex-wrap">
+                <div>
+                  <p className="font-semibold">Transfer #{tItem.id} · {t.parcelWord} #{tItem.parcelId}</p>
+                  <p className="text-sm text-gov-muted">
+                    {shortenAddress(tItem.seller)} → {shortenAddress(tItem.buyer)}
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <button
+                    onClick={() => approve(tItem.id)}
+                    disabled={loading === tItem.id || !buyerProofs[tItem.id]}
+                    className="gov-btn-primary text-sm disabled:opacity-40"
+                  >
+                    {loading === tItem.id ? t.signing : t.reviewAndSign}
+                  </button>
+                  <button
+                    onClick={() => reject(tItem.id)}
+                    disabled={loading === tItem.id}
+                    className="px-4 py-2 bg-red-100 text-red-700 hover:bg-red-200 rounded-md font-semibold text-sm disabled:opacity-40 transition-colors"
+                  >
+                    {t.rejectBtn}
+                  </button>
+                </div>
               </div>
-              <div className="flex gap-2">
-                <button
-                  onClick={() => approve(tItem.id)}
-                  disabled={loading === tItem.id}
-                  className="gov-btn-primary text-sm disabled:opacity-40"
-                >
-                  {loading === tItem.id ? t.signing : t.reviewAndSign}
-                </button>
-                <button
-                  onClick={() => reject(tItem.id)}
-                  disabled={loading === tItem.id}
-                  className="px-4 py-2 bg-red-100 text-red-700 hover:bg-red-200 rounded-md font-semibold text-sm disabled:opacity-40 transition-colors"
-                >
-                  {t.rejectBtn}
-                </button>
-              </div>
+
+              {tItem.sellerProof && (
+                <div className="p-3 rounded-md bg-green-50 border border-green-200 flex items-center gap-3 text-xs">
+                  {tItem.sellerProof.signatureDataUrl && (
+                    <img
+                      src={tItem.sellerProof.signatureDataUrl}
+                      alt="Seller Signature"
+                      className="h-10 bg-white border border-slate-200 rounded p-0.5"
+                    />
+                  )}
+                  <div>
+                    <p className="font-bold text-gov-green">
+                      Seller Pre-Sale Proof Attached ({tItem.sellerProof.label})
+                    </p>
+                    <p className="text-gov-muted font-mono text-[10px]">
+                      Signer: {tItem.sellerProof.signerName} · Hash:{" "}
+                      {tItem.sellerProof.proofHash.slice(0, 18)}…
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              <SignatureBiometricPad
+                roleLabel="Buyer Digital Signature / Biometric Acceptance (Purchase Sign-Off)"
+                signerHint="Priya Sharma (Buyer)"
+                value={buyerProofs[tItem.id] ?? null}
+                onChange={(proof) =>
+                  setBuyerProofs((prev) => ({ ...prev, [tItem.id]: proof }))
+                }
+              />
             </div>
           ))}
         </div>

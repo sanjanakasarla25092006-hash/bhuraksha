@@ -7,6 +7,7 @@ import type {
   TimelineEvent,
   ParcelMeta,
   OwnerAlert,
+  VerificationMethod,
 } from "./types";
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -95,8 +96,16 @@ export const bhumiApi = {
       body
     ),
 
-  signHeirConsent: (body: { parcelId: number; heirName: string }) =>
-    postOp<{ parcelId: number; heirName: string; signed: boolean }>("signHeirConsent", body),
+  signHeirConsent: (body: {
+    parcelId: number;
+    heirName: string;
+    method?: VerificationMethod;
+    proofHash?: string;
+  }) =>
+    postOp<{ parcelId: number; heirName: string; method?: VerificationMethod; signed: boolean }>(
+      "signHeirConsent",
+      body
+    ),
 
   getOwnerAlerts: (parcelId?: number) => {
     const params = new URLSearchParams({ op: "alerts" });

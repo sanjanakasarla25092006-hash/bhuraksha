@@ -140,8 +140,20 @@ export async function GET(req: NextRequest) {
       case "transfers": {
         const wallet = searchParams.get("wallet") ?? undefined;
         const role = searchParams.get("role") ?? undefined;
-        const transfers = await listTransfers({ wallet, role });
-        return ok(transfers);
+        const [transfers, sec] = await Promise.all([
+          listTransfers({ wallet, role }),
+          getParcelSecurityState(),
+        ]);
+        const enriched = transfers.map((tr) => {
+          const tProof = sec.transferProofMap.get(tr.id);
+          const pProof = sec.parcelProofMap.get(tr.parcelId);
+          return {
+            ...tr,
+            sellerProof: tProof?.seller ?? pProof?.seller,
+            buyerProof: tProof?.buyer ?? pProof?.buyer,
+          };
+        });
+        return ok(enriched);
       }
       case "fraud": {
         const resolved = searchParams.get("resolved") === "true";
@@ -288,7 +300,7 @@ export async function POST(req: NextRequest) {
         const { action } = body;
         switch (action) {
           case "initiate": {
-            const { seller, parcelId, buyer, newDocumentHash, docUrl, escrow } = body;
+            const { seller, parcelId, buyer, newDocumentHash, docUrl, escrow, sellerProof } = body;
             const pidNum = Number(parcelId);
             const sec = await getParcelSecurityState();
             const ownerFreeze = sec.freezeMap.get(pidNum);
@@ -377,6 +389,18 @@ export async function POST(req: NextRequest) {
                 })
               );
             }
+            if (sellerProof && typeof sellerProof === "object") {
+              await logAudit(
+                seller,
+                "PARTY_SIGN",
+                String(pidNum),
+                JSON.stringify({
+                  stage: "SELLER",
+                  transferId: result.transferId,
+                  proof: sellerProof,
+                })
+              );
+            }
             await dispatchOwnerAlert(
               pidNum,
               `Transfer #${result.transferId} initiated on Parcel #${pidNum} to buyer ${String(buyer).slice(0, 8)}…. Approve only if authorized.`,
@@ -392,12 +416,34 @@ export async function POST(req: NextRequest) {
             return ok(result);
           }
           case "buyerApprove": {
-            const { buyer, transferId } = body;
+            const { buyer, transferId, buyerProof } = body;
             const result = await sim.simBuyerApprove(buyer, transferId);
+            const tMeta = await prisma.transferMeta.findUnique({ where: { id: transferId } });
             await prisma.transferMeta.update({
               where: { id: transferId },
               data: { status: "PendingRegistrar" },
             });
+            if (buyerProof && typeof buyerProof === "object" && tMeta) {
+              await logAudit(
+                buyer,
+                "PARTY_SIGN",
+                String(tMeta.parcelId),
+                JSON.stringify({
+                  stage: "BUYER",
+                  transferId,
+                  proof: buyerProof,
+                })
+              );
+            }
+            if (tMeta) {
+              await dispatchOwnerAlert(
+                tMeta.parcelId,
+                `Buyer signed Transfer #${transferId} via ${
+                  buyerProof?.method || "Digital Signature"
+                } verification.`,
+                "INFO"
+              );
+            }
             await logAudit(buyer, "TRANSFER_APPROVE", transferId.toString());
             return ok(result);
           }
@@ -678,19 +724,21 @@ export async function POST(req: NextRequest) {
       case "signHeirConsent": {
         const parcelId = Number(body.parcelId);
         const heirName = String(body.heirName || "").trim();
+        const method = String(body.method || "SIGNATURE");
+        const proofHash = body.proofHash ? String(body.proofHash) : undefined;
         if (!parcelId || !heirName) return fail("parcelId and heirName are required");
         await logAudit(
           heirName,
           "HEIR_SIGN",
           String(parcelId),
-          JSON.stringify({ heirName })
+          JSON.stringify({ heirName, method, proofHash })
         );
         await dispatchOwnerAlert(
           parcelId,
-          `Co-Heir e-Sign Consent recorded: ${heirName} approved transfer of Parcel #${parcelId}.`,
+          `Co-Heir ${method} verification recorded: ${heirName} approved transfer of Parcel #${parcelId}.`,
           "INFO"
         );
-        return ok({ parcelId, heirName, signed: true });
+        return ok({ parcelId, heirName, method, signed: true });
       }
 
       case "resolveFraud": {

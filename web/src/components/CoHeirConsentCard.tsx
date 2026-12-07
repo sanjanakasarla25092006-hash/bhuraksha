@@ -1,9 +1,9 @@
 "use client";
 
 import { useState } from "react";
-import { Users, CheckCircle2, Clock, ShieldCheck } from "lucide-react";
+import { Users, CheckCircle2, ShieldCheck, Fingerprint, Eye, PenTool, UserCheck } from "lucide-react";
 import { bhumiApi } from "@/lib/api-client";
-import type { HeirConsent } from "@/lib/types";
+import type { HeirConsent, VerificationMethod } from "@/lib/types";
 
 export function CoHeirConsentCard({
   parcelId,
@@ -24,12 +24,19 @@ export function CoHeirConsentCard({
   const signedCount = heirs.filter((h) => h.signed).length;
   const allSigned = signedCount === heirs.length;
 
-  const handleSign = async (heirName: string) => {
-    setSigningName(heirName);
+  const handleSign = async (heirName: string, method: VerificationMethod) => {
+    setSigningName(`${heirName}:${method}`);
     setNotice("");
     try {
-      await bhumiApi.signHeirConsent({ parcelId, heirName });
-      setNotice(`Aadhaar/OTP e-Sign verified for ${heirName}.`);
+      const proofHash = `0x${Array.from(
+        new TextEncoder().encode(`${parcelId}-${heirName}-${method}-${Date.now()}`)
+      )
+        .map((b) => b.toString(16).padStart(2, "0"))
+        .join("")
+        .slice(0, 64)
+        .padEnd(64, "0")}`;
+      await bhumiApi.signHeirConsent({ parcelId, heirName, method, proofHash });
+      setNotice(`${method} verification recorded for ${heirName}.`);
       onSigned?.();
     } catch (e) {
       setNotice(e instanceof Error ? e.message : "Failed to record consent");
@@ -86,18 +93,33 @@ export function CoHeirConsentCard({
             </div>
             {h.signed ? (
               <span className="inline-flex items-center gap-1 text-gov-green font-semibold">
-                <CheckCircle2 className="w-3.5 h-3.5" /> Verified
+                <CheckCircle2 className="w-3.5 h-3.5" /> Verified ({h.method || "SIGNATURE"})
               </span>
             ) : (
-              <button
-                type="button"
-                onClick={() => handleSign(h.name)}
-                disabled={signingName === h.name}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-gov-blue text-white hover:bg-gov-navy font-semibold disabled:opacity-40 transition-colors"
-              >
-                <Clock className="w-3 h-3" />
-                {signingName === h.name ? "Signing…" : "Co-Heir e-Sign (OTP)"}
-              </button>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { m: "SIGNATURE" as const, label: "e-Sign", icon: PenTool },
+                  { m: "FINGERPRINT" as const, label: "Fingerprint", icon: Fingerprint },
+                  { m: "IRIS" as const, label: "Eye / Iris", icon: Eye },
+                  { m: "WITNESS_OTP" as const, label: "OTP Witness", icon: UserCheck },
+                ].map((opt) => {
+                  const Icon = opt.icon;
+                  const busy = signingName === `${h.name}:${opt.m}`;
+                  return (
+                    <button
+                      key={opt.m}
+                      type="button"
+                      onClick={() => handleSign(h.name, opt.m)}
+                      disabled={Boolean(signingName)}
+                      className="inline-flex items-center gap-1 px-2 py-1 rounded bg-gov-blue text-white hover:bg-gov-navy font-semibold disabled:opacity-40 transition-colors"
+                      title={`Verify ${h.name} via ${opt.label}`}
+                    >
+                      <Icon className="w-3 h-3" />
+                      {busy ? "…" : opt.label}
+                    </button>
+                  );
+                })}
+              </div>
             )}
           </div>
         ))}

@@ -169,6 +169,47 @@ export default function DashboardTransfersPage() {
                 </div>
               )}
 
+              {(tItem.sellerProof || tItem.buyerProof) && (
+                <div className="mt-3 grid sm:grid-cols-2 gap-3 text-xs">
+                  {tItem.sellerProof && (
+                    <div className="p-2.5 rounded bg-green-50/70 border border-green-200 flex items-center gap-2.5">
+                      {tItem.sellerProof.signatureDataUrl && (
+                        <img
+                          src={tItem.sellerProof.signatureDataUrl}
+                          alt="Seller Proof"
+                          className="h-10 bg-white border border-slate-200 rounded p-0.5 shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <p className="font-bold text-gov-green">Seller Signed (Before Sale)</p>
+                        <p className="text-gov-navy truncate">{tItem.sellerProof.label}</p>
+                        <p className="font-mono text-[10px] text-gov-muted truncate">
+                          {tItem.sellerProof.signerName}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                  {tItem.buyerProof && (
+                    <div className="p-2.5 rounded bg-blue-50/70 border border-blue-200 flex items-center gap-2.5">
+                      {tItem.buyerProof.signatureDataUrl && (
+                        <img
+                          src={tItem.buyerProof.signatureDataUrl}
+                          alt="Buyer Proof"
+                          className="h-10 bg-white border border-slate-200 rounded p-0.5 shrink-0"
+                        />
+                      )}
+                      <div className="min-w-0">
+                        <p className="font-bold text-gov-blue">Buyer Signed (Purchase)</p>
+                        <p className="text-gov-navy truncate">{tItem.buyerProof.label}</p>
+                        <p className="font-mono text-[10px] text-gov-muted truncate">
+                          {tItem.buyerProof.signerName}
+                        </p>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+
               {tItem.status !== "Completed" &&
                 parcelsMap[tItem.parcelId]?.heirs &&
                 parcelsMap[tItem.parcelId].heirs!.length > 1 && (

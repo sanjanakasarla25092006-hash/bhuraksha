@@ -22,11 +22,24 @@ export interface CourtStayInfo {
   updatedAt?: string;
 }
 
+export type VerificationMethod = "SIGNATURE" | "FINGERPRINT" | "IRIS" | "WITNESS_OTP";
+
+export interface PartyProof {
+  method: VerificationMethod;
+  label: string;
+  signatureDataUrl?: string;
+  proofHash: string;
+  signerName?: string;
+  verifiedAt: string;
+}
+
 export interface HeirConsent {
   name: string;
   relation: string;
   signed: boolean;
   signedAt?: string;
+  method?: VerificationMethod;
+  proofHash?: string;
 }
 
 export interface EscrowInfo {
@@ -89,6 +102,8 @@ export interface TransferRequest {
   newDocumentHash: string;
   status: TransferStatus;
   createdAt: number;
+  sellerProof?: PartyProof;
+  buyerProof?: PartyProof;
 }
 
 export interface AiReport {

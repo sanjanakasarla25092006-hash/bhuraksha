@@ -79,10 +79,17 @@ export async function generateCertificateHtml(
   const escrow = sec.escrowMap.get(parcelId);
   const heirs = buildHeirsForParcel(parcelId, sec.heirSignedMap);
   const signedHeirsCount = heirs.filter((h) => h.signed).length;
+  const proofs =
+    (transfer ? sec.transferProofMap.get(transfer.id) : undefined) ??
+    sec.parcelProofMap.get(parcelId);
+  const safeSigImg = (url?: string) =>
+    url && (url.startsWith("data:image/png;base64,") || url.startsWith("data:image/svg+xml;"))
+      ? url
+      : "";
   const heirStatus =
     heirs.length > 1
       ? `${signedHeirsCount}/${heirs.length} Co-Heirs Signed (${heirs
-          .map((h) => `${h.name}: ${h.signed ? "✓" : "Pending"}`)
+          .map((h) => `${h.name}: ${h.signed ? `✓ ${h.method || "SIGN"}` : "Pending"}`)
           .join(", ")})`
       : "Sole Ownership (1/1 Verified)";
 
@@ -260,7 +267,39 @@ export async function generateCertificateHtml(
         </div>
       </div>
 
-      <div class="section-title">4. Immutable Ownership &amp; Transfer History</div>
+      <div class="section-title">4. Digital Signatures &amp; Biometric Attestation (Before &amp; After Sale)</div>
+      <div class="grid-2" style="margin-bottom:14px;">
+        <div class="box">
+          <div class="lbl">Seller Verification (Before Sale)</div>
+          ${
+            proofs?.seller
+              ? `${
+                  safeSigImg(proofs.seller.signatureDataUrl)
+                    ? `<img src="${safeSigImg(proofs.seller.signatureDataUrl)}" alt="Seller Signature" style="max-height:64px;max-width:100%;background:#fff;border:1px solid #cbd5e1;border-radius:4px;padding:4px;margin:4px 0;" />`
+                    : ""
+                }
+                <div class="val" style="font-size:12px;">${esc(proofs.seller.label)}</div>
+                <div class="sub">${esc(proofs.seller.signerName || sellerName)} · ${esc(proofs.seller.proofHash.slice(0, 22))}…</div>`
+              : `<div class="val" style="font-size:12px;color:#475569;">Wallet Cryptographic Key Signed</div><div class="sub">${sellerWallet ? esc(sellerWallet) : "Initial Deed Holder"}</div>`
+          }
+        </div>
+        <div class="box" style="background:#f0fdf4;border-color:#86efac;">
+          <div class="lbl">Buyer Verification (Purchase Sign-Off)</div>
+          ${
+            proofs?.buyer
+              ? `${
+                  safeSigImg(proofs.buyer.signatureDataUrl)
+                    ? `<img src="${safeSigImg(proofs.buyer.signatureDataUrl)}" alt="Buyer Signature" style="max-height:64px;max-width:100%;background:#fff;border:1px solid #cbd5e1;border-radius:4px;padding:4px;margin:4px 0;" />`
+                    : ""
+                }
+                <div class="val" style="font-size:12px;">${esc(proofs.buyer.label)}</div>
+                <div class="sub">${esc(proofs.buyer.signerName || buyerName)} · ${esc(proofs.buyer.proofHash.slice(0, 22))}…</div>`
+              : `<div class="val" style="font-size:12px;color:#475569;">Wallet Cryptographic Acceptance</div><div class="sub">${esc(buyerWallet)}</div>`
+          }
+        </div>
+      </div>
+
+      <div class="section-title">5. Immutable Ownership &amp; Transfer History</div>
       <table class="history">
         <thead>
           <tr><th>Event</th><th>From</th><th>To</th><th>Date</th><th>Tx Hash</th></tr>

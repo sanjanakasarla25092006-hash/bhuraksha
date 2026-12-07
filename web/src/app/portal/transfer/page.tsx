@@ -11,6 +11,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { TransferTimeline } from "@/components/TransferTimeline";
 import { PageTransition } from "@/components/PageTransition";
 import { CoHeirConsentCard } from "@/components/CoHeirConsentCard";
+import { SignatureBiometricPad } from "@/components/SignatureBiometricPad";
 import {
   StampDutyEscrowCalculator,
   type EscrowSummary,
@@ -19,7 +20,7 @@ import { bhumiApi } from "@/lib/api-client";
 import { DEMO_WALLETS } from "@/lib/demo-constants";
 import { getAuthorizedAddress } from "@/lib/wallet";
 import { useLanguage } from "@/lib/i18n";
-import type { Parcel } from "@/lib/types";
+import type { Parcel, PartyProof } from "@/lib/types";
 
 function TransferContent() {
   const searchParams = useSearchParams();
@@ -38,6 +39,7 @@ function TransferContent() {
   const [parcelError, setParcelError] = useState("");
   const [resetting, setResetting] = useState(false);
   const [escrowSummary, setEscrowSummary] = useState<EscrowSummary | null>(null);
+  const [sellerProof, setSellerProof] = useState<PartyProof | null>(null);
 
   const refreshParcelList = () => {
     bhumiApi.getParcels().then(setAllParcels).catch(() => {});
@@ -128,6 +130,7 @@ function TransferContent() {
         newDocumentHash: documentHash,
         docUrl,
         escrow: escrowSummary,
+        sellerProof,
       });
       setTransferId(result.transferId ?? null);
       setTxHash(result.txHash || "");
@@ -299,22 +302,33 @@ function TransferContent() {
                   </p>
                 </div>
 
+                <div className="mt-6">
+                  <SignatureBiometricPad
+                    roleLabel="Seller Digital Signature / Biometric Verification (Before Sale)"
+                    signerHint="Ramesh Goud (Seller)"
+                    value={sellerProof}
+                    onChange={setSellerProof}
+                  />
+                </div>
+
                 <button
                   onClick={handleSubmit}
-                  disabled={!parcelId || !file || submitting || !parcel}
+                  disabled={!parcelId || !file || !sellerProof || submitting || !parcel}
                   className="gov-btn-primary mt-8 flex items-center gap-2 disabled:opacity-40"
                 >
                   {submitting ? t.signingInitiating : t.signInitiateBtn}{" "}
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
-                {(!parcelId || !parcel || !file) && (
+                {(!parcelId || !parcel || !file || !sellerProof) && (
                   <p className="text-xs text-amber-700 mt-2">
                     {!parcelId
                       ? "Enter or quick-select a Parcel ID (e.g. 1)."
                       : !parcel
                       ? "Waiting for valid parcel details."
-                      : "Upload a title deed PDF or image to enable Initiate Transfer."}
+                      : !file
+                      ? "Upload a title deed PDF or image to enable Initiate Transfer."
+                      : "Complete Seller Signature, Fingerprint, Iris Scan, or OTP Witness above before initiating."}
                   </p>
                 )}
 

@@ -8,6 +8,8 @@ import type {
   LienInfo,
   OwnerAlert,
   OwnerFreezeInfo,
+  PartyProof,
+  VerificationMethod,
 } from "./types";
 
 const SEED_PARCELS = [
@@ -230,6 +232,7 @@ export async function resetDatabase(): Promise<void> {
     "ESCROW_LOCK",
     "ESCROW_RELEASE",
     "ALERT_DISPATCH",
+    "PARTY_SIGN",
   ]) {
     await prisma.auditLog.deleteMany({ where: { action } });
   }
@@ -256,7 +259,12 @@ export async function getParcelSecurityState() {
   const freezeMap = new Map<number, OwnerFreezeInfo>();
   const courtStayMap = new Map<number, CourtStayInfo>();
   const escrowMap = new Map<number, EscrowInfo>();
-  const heirSignedMap = new Map<number, Map<string, string>>();
+  const heirSignedMap = new Map<
+    number,
+    Map<string, { signedAt: string; method?: VerificationMethod; proofHash?: string }>
+  >();
+  const parcelProofMap = new Map<number, { seller?: PartyProof; buyer?: PartyProof }>();
+  const transferProofMap = new Map<number, { seller?: PartyProof; buyer?: PartyProof }>();
 
   for (const log of logs) {
     const pid = Number(log.target);
@@ -302,19 +310,46 @@ export async function getParcelSecurityState() {
       const heirName = String(parsed.heirName || "").trim();
       if (heirName) {
         if (!heirSignedMap.has(pid)) heirSignedMap.set(pid, new Map());
-        heirSignedMap.get(pid)!.set(heirName.toLowerCase(), ts);
+        heirSignedMap.get(pid)!.set(heirName.toLowerCase(), {
+          signedAt: ts,
+          method: (parsed.method as VerificationMethod) || "SIGNATURE",
+          proofHash: parsed.proofHash ? String(parsed.proofHash) : undefined,
+        });
+      }
+    } else if (log.action === "PARTY_SIGN") {
+      const stage = parsed.stage === "BUYER" ? "buyer" : "seller";
+      const transferId = Number(parsed.transferId || 0);
+      const proof = parsed.proof as PartyProof | undefined;
+      if (proof) {
+        const curP = parcelProofMap.get(pid) ?? {};
+        parcelProofMap.set(pid, { ...curP, [stage]: proof });
+        if (transferId) {
+          const curT = transferProofMap.get(transferId) ?? {};
+          transferProofMap.set(transferId, { ...curT, [stage]: proof });
+        }
       }
     }
   }
 
-  return { lienMap, freezeMap, courtStayMap, escrowMap, heirSignedMap };
+  return {
+    lienMap,
+    freezeMap,
+    courtStayMap,
+    escrowMap,
+    heirSignedMap,
+    parcelProofMap,
+    transferProofMap,
+  };
 }
 
 export function buildHeirsForParcel(
   parcelId: number,
-  heirSignedMap: Map<number, Map<string, string>>
+  heirSignedMap: Map<
+    number,
+    Map<string, { signedAt: string; method?: VerificationMethod; proofHash?: string }>
+  >
 ): HeirConsent[] {
-  const signedForParcel = heirSignedMap.get(parcelId) ?? new Map<string, string>();
+  const signedForParcel = heirSignedMap.get(parcelId) ?? new Map();
   const templates: Record<number, Array<{ name: string; relation: string; defaultSigned: boolean }>> =
     {
       1: [
@@ -334,12 +369,14 @@ export function buildHeirsForParcel(
   ];
 
   return base.map((h) => {
-    const manualTs = signedForParcel.get(h.name.toLowerCase());
+    const manual = signedForParcel.get(h.name.toLowerCase());
     return {
       name: h.name,
       relation: h.relation,
-      signed: h.defaultSigned || Boolean(manualTs),
-      signedAt: manualTs,
+      signed: h.defaultSigned || Boolean(manual),
+      signedAt: manual?.signedAt,
+      method: manual?.method ?? (h.defaultSigned ? "SIGNATURE" : undefined),
+      proofHash: manual?.proofHash,
     };
   });
 }
