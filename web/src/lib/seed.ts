@@ -121,6 +121,16 @@ export async function seedDatabase(): Promise<void> {
     create: { wallet: DEMO_WALLETS.registrar.toLowerCase(), name: "Registrar Rao", role: "REGISTRAR" },
     update: { role: "REGISTRAR" },
   });
+  await prisma.user.upsert({
+    where: { wallet: DEMO_WALLETS.seller.toLowerCase() },
+    create: { wallet: DEMO_WALLETS.seller.toLowerCase(), name: "Ramesh Goud (Seller)", role: "CITIZEN" },
+    update: {},
+  });
+  await prisma.user.upsert({
+    where: { wallet: DEMO_WALLETS.buyer.toLowerCase() },
+    create: { wallet: DEMO_WALLETS.buyer.toLowerCase(), name: "Priya Sharma (Buyer)", role: "CITIZEN" },
+    update: {},
+  });
 }
 
 export async function findParcelIdByUlpin(ulpin: string): Promise<number | null> {

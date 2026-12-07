@@ -273,13 +273,9 @@ export async function simListTransfers(filter?: {
   role?: string;
 }): Promise<TransferRequest[]> {
   const where: Record<string, unknown> = {};
-  if (filter?.wallet) {
+  if (filter?.role !== "REGISTRAR" && filter?.wallet) {
     const w = filter.wallet.toLowerCase();
-    if (filter.role === "REGISTRAR") {
-      where.status = "PendingRegistrar";
-    } else {
-      where.OR = [{ seller: w }, { buyer: w }];
-    }
+    where.OR = [{ seller: w }, { buyer: w }];
   }
   const rows = await prisma.simTransfer.findMany({ where, orderBy: { createdAt: "desc" } });
   return rows.map((t) => ({

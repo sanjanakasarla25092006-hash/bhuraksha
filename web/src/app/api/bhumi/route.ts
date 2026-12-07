@@ -1,0 +1,472 @@
+import { NextRequest } from "next/server";
+import crypto from "crypto";
+import { ok, fail } from "@/lib/api-utils";
+import { prisma } from "@/lib/db";
+import { ensureSeeded, findParcelIdByUlpin, mergeParcelWithMeta, resetDatabase } from "@/lib/seed";
+import * as sim from "@/lib/simulator";
+import { getHistory, getParcel, listTransfers } from "@/lib/chain";
+import { buildAiReport, getFraudAlerts, scanParcel, scanTransfer } from "@/lib/fraud";
+import { logAudit } from "@/lib/audit";
+import { sha256 } from "@/lib/hash";
+import { saveDocument } from "@/lib/storage";
+import type { AiReport, Parcel, ParcelStatus } from "@/lib/types";
+
+async function listAllParcels(filters: { q?: string; owner?: string; district?: string }): Promise<Parcel[]> {
+  const [metas, simParcels] = await Promise.all([
+    prisma.parcelMeta.findMany(),
+    prisma.simParcel.findMany(),
+  ]);
+  const metaMap = new Map(metas.map((m) => [m.id, m]));
+  const simMap = new Map(simParcels.map((sp) => [sp.id, sp]));
+  const allIds = Array.from(new Set([...metas.map((m) => m.id), ...simParcels.map((sp) => sp.id)]));
+
+  const q = filters.q?.toLowerCase();
+  const owner = filters.owner?.toLowerCase();
+  const district = filters.district?.toLowerCase();
+
+  const parcels: Parcel[] = [];
+  for (const id of allIds) {
+    const meta = metaMap.get(id);
+    const chain = simMap.get(id);
+    if (!chain && !meta) continue;
+    const merged: Parcel = {
+      id,
+      surveyNumber: chain?.surveyNumber ?? meta?.surveyNumber ?? "",
+      district: chain?.district ?? meta?.district ?? "",
+      geo: chain?.geo ?? `${meta?.lat},${meta?.lng}`,
+      area: chain?.area ?? meta?.area ?? 0,
+      documentHash: chain?.documentHash ?? "0x0",
+      registeredAt: chain?.registeredAt ?? 0,
+      status: (chain?.status ?? "Active") as ParcelStatus,
+      owner: chain?.ownerWallet ?? meta?.ownerWallet ?? "",
+      ulpin: meta?.ulpin ?? undefined,
+    };
+    if (owner && merged.owner.toLowerCase() !== owner) continue;
+    if (district && !merged.district.toLowerCase().includes(district)) continue;
+    if (q) {
+      const hay = `${merged.surveyNumber} ${merged.district} ${merged.ulpin ?? ""} ${merged.id}`.toLowerCase();
+      if (!hay.includes(q)) continue;
+    }
+    parcels.push(merged);
+  }
+  return parcels;
+}
+
+export async function GET(req: NextRequest) {
+  try {
+    await ensureSeeded();
+    const { searchParams } = new URL(req.url);
+    const op = searchParams.get("op");
+
+    switch (op) {
+      case "parcels": {
+        const parcels = await listAllParcels({
+          q: searchParams.get("q") ?? undefined,
+          owner: searchParams.get("owner") ?? undefined,
+          district: searchParams.get("district") ?? undefined,
+        });
+        return ok(parcels);
+      }
+      case "parcel": {
+        const rawId = searchParams.get("id") || "";
+        let parcelId = parseInt(rawId, 10);
+        if (isNaN(parcelId) || String(parcelId) !== rawId.trim()) {
+          const byUlpin = await findParcelIdByUlpin(rawId);
+          if (!byUlpin) return fail("Parcel not found", 404);
+          parcelId = byUlpin;
+        }
+        const parcel = await mergeParcelWithMeta(parcelId);
+        if (!parcel) return fail("Parcel not found", 404);
+        const meta = await prisma.parcelMeta.findUnique({ where: { id: parcelId } });
+        const history = await getHistory(parcelId);
+        let document: { url: string; sha256: string; aiReport: AiReport | null } | null = null;
+        if (meta?.currentDocId) {
+          const doc = await prisma.document.findUnique({ where: { id: meta.currentDocId } });
+          if (doc) {
+            document = {
+              url: doc.storageUrl,
+              sha256: doc.sha256,
+              aiReport: doc.aiReport ? (JSON.parse(doc.aiReport) as AiReport) : null,
+            };
+          }
+        }
+        return ok({
+          parcel,
+          meta: meta
+            ? {
+                id: meta.id,
+                surveyNumber: meta.surveyNumber,
+                district: meta.district,
+                addressText: meta.addressText,
+                lat: meta.lat,
+                lng: meta.lng,
+                area: meta.area,
+                currentDocId: meta.currentDocId,
+                ulpin: meta.ulpin ?? undefined,
+                ownerWallet: meta.ownerWallet,
+              }
+            : null,
+          document,
+          history,
+        });
+      }
+      case "transfers": {
+        const wallet = searchParams.get("wallet") ?? undefined;
+        const role = searchParams.get("role") ?? undefined;
+        const transfers = await listTransfers({ wallet, role });
+        return ok(transfers);
+      }
+      case "fraud": {
+        const resolved = searchParams.get("resolved") === "true";
+        const alerts = await getFraudAlerts(resolved);
+        return ok(alerts);
+      }
+      case "chainMode": {
+        const available = await sim.isChainAvailable();
+        return ok({ mode: available && process.env.NEXT_PUBLIC_CONTRACT_ADDRESS ? "hardhat" : "simulator" });
+      }
+      case "adminState": {
+        const [users, logs] = await Promise.all([
+          prisma.user.findMany({ orderBy: { createdAt: "desc" } }),
+          prisma.auditLog.findMany({ orderBy: { createdAt: "desc" } }),
+        ]);
+        return ok({
+          users: users.map((u) => ({
+            id: u.id,
+            wallet: u.wallet,
+            name: u.name,
+            role: u.role,
+          })),
+          logs: logs.slice(0, 20).map((l) => ({
+            id: l.id,
+            actor: l.actor,
+            action: l.action,
+            target: l.target,
+            meta: l.meta,
+            createdAt: l.createdAt instanceof Date ? l.createdAt.toISOString() : String(l.createdAt),
+          })),
+        });
+      }
+      default:
+        return fail(`Unknown op: ${op}`);
+    }
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "Request failed", 500);
+  }
+}
+
+export async function POST(req: NextRequest) {
+  try {
+    await ensureSeeded();
+    const contentType = req.headers.get("content-type") || "";
+    if (contentType.includes("multipart/form-data")) {
+      const form = await req.formData();
+      const file = form.get("file") as File | null;
+      const parcelIdStr = form.get("parcelId") as string | null;
+      if (!file) return fail("file is required");
+      const { url } = await saveDocument(file);
+      const hash = await sha256(file);
+      if (parcelIdStr) {
+        const parcelId = parseInt(parcelIdStr, 10);
+        const doc = await prisma.document.create({
+          data: {
+            parcelId,
+            storageUrl: url,
+            sha256: hash,
+            uploadedBy: "system",
+          },
+        });
+        await prisma.parcelMeta.update({
+          where: { id: parcelId },
+          data: { currentDocId: doc.id },
+        });
+      }
+      return ok({ url, sha256: hash });
+    }
+
+    const body = await req.json();
+    const op = body?.op as string;
+
+    switch (op) {
+      case "verifyDoc": {
+        const { documentId, url, sha256: providedSha256, parcelId } = body as {
+          documentId?: string;
+          url?: string;
+          sha256?: string;
+          parcelId?: number;
+        };
+        let sha256Value: string | undefined = providedSha256;
+        let docParcelId = parcelId;
+        if (documentId) {
+          const doc = await prisma.document.findUnique({ where: { id: documentId } });
+          if (!doc && !sha256Value) return fail("Document not found", 404);
+          if (doc) {
+            sha256Value = doc.sha256;
+            docParcelId = doc.parcelId;
+          }
+        } else if (url && !sha256Value) {
+          const doc = await prisma.document.findFirst({ where: { storageUrl: url } });
+          sha256Value = doc?.sha256;
+          docParcelId = doc?.parcelId ?? parcelId;
+        }
+        if (!sha256Value) return fail("documentId, url, or sha256 required");
+        let onChainHash: string | null = null;
+        if (docParcelId) {
+          const parcel = await getParcel(docParcelId);
+          onChainHash = parcel?.documentHash ?? null;
+        }
+        const report = await buildAiReport(sha256Value, onChainHash);
+        if (documentId) {
+          await prisma.document.update({
+            where: { id: documentId },
+            data: { aiReport: JSON.stringify(report) },
+          });
+        } else if (docParcelId) {
+          const latestDoc = await prisma.document.findFirst({
+            where: { parcelId: docParcelId },
+            orderBy: { createdAt: "desc" },
+          });
+          if (latestDoc) {
+            await prisma.document.update({
+              where: { id: latestDoc.id },
+              data: { aiReport: JSON.stringify(report) },
+            });
+          }
+        }
+        return ok(report);
+      }
+
+      case "chain": {
+        const { action } = body;
+        switch (action) {
+          case "initiate": {
+            const { seller, parcelId, buyer, newDocumentHash, docUrl } = body;
+            const result = await sim.simInitiateTransfer(seller, parcelId, buyer, newDocumentHash);
+            if (docUrl && newDocumentHash) {
+              const existingDoc = await prisma.document.findFirst({
+                where: { parcelId, sha256: newDocumentHash },
+              });
+              if (!existingDoc) {
+                const doc = await prisma.document.create({
+                  data: {
+                    parcelId,
+                    storageUrl: docUrl,
+                    sha256: newDocumentHash,
+                    uploadedBy: seller.toLowerCase(),
+                  },
+                });
+                await prisma.parcelMeta.update({
+                  where: { id: parcelId },
+                  data: { currentDocId: doc.id },
+                });
+              }
+            }
+            await prisma.transferMeta.upsert({
+              where: { id: result.transferId },
+              create: {
+                id: result.transferId,
+                parcelId,
+                seller: seller.toLowerCase(),
+                buyer: buyer.toLowerCase(),
+                status: "PendingBuyer",
+                newDocumentHash,
+              },
+              update: { status: "PendingBuyer" },
+            });
+            await scanTransfer(result.transferId);
+            await logAudit(
+              seller,
+              "TRANSFER_INITIATE",
+              parcelId.toString(),
+              JSON.stringify({ buyer, transferId: result.transferId })
+            );
+            return ok(result);
+          }
+          case "buyerApprove": {
+            const { buyer, transferId } = body;
+            const result = await sim.simBuyerApprove(buyer, transferId);
+            await prisma.transferMeta.update({
+              where: { id: transferId },
+              data: { status: "PendingRegistrar" },
+            });
+            await logAudit(buyer, "TRANSFER_APPROVE", transferId.toString());
+            return ok(result);
+          }
+          case "registrarFinalize": {
+            const { registrar, transferId } = body;
+            const result = await sim.simRegistrarFinalize(registrar, transferId);
+            const t = await prisma.transferMeta.findUnique({ where: { id: transferId } });
+            let verificationHash: string | undefined;
+            if (t) {
+              const timestamp = Date.now();
+              const dataToHash = `${transferId}${t.seller}${t.buyer}${t.parcelId}${timestamp}${result.txHash}`;
+              verificationHash = crypto.createHash("sha256").update(dataToHash).digest("hex");
+              await prisma.transferMeta.update({
+                where: { id: transferId },
+                data: { status: "Completed", verificationHash },
+              });
+              await prisma.parcelMeta.update({
+                where: { id: t.parcelId },
+                data: { ownerWallet: t.buyer },
+              });
+              await logAudit(
+                registrar,
+                "TRANSFER_FINALIZE",
+                transferId.toString(),
+                JSON.stringify({ verificationHash })
+              );
+            }
+            return ok({ ...result, verificationHash });
+          }
+          case "reject": {
+            const { actor, transferId, reason } = body;
+            const result = await sim.simRejectTransfer(actor, transferId, reason);
+            await prisma.transferMeta.update({
+              where: { id: transferId },
+              data: { status: "Rejected", rejectionReason: reason },
+            });
+            await logAudit(actor, "TRANSFER_REJECT", transferId.toString(), JSON.stringify({ reason }));
+            return ok(result);
+          }
+          case "register": {
+            const { owner, surveyNumber, district, geo, area, documentHash, parcelId, ulpin, docUrl } = body;
+            const result = await sim.simRegisterParcel({
+              owner,
+              surveyNumber,
+              district,
+              geo,
+              area,
+              documentHash,
+              parcelId,
+            });
+            const [lat, lng] = String(geo || "17.75,78.05").split(",").map(Number);
+            await prisma.parcelMeta.upsert({
+              where: { id: result.parcelId },
+              create: {
+                id: result.parcelId,
+                ulpin,
+                surveyNumber,
+                district,
+                addressText: `${district}`,
+                lat: lat || 17.75,
+                lng: lng || 78.05,
+                area,
+                ownerWallet: owner.toLowerCase(),
+              },
+              update: { ownerWallet: owner.toLowerCase(), ulpin },
+            });
+            if (docUrl && documentHash) {
+              const doc = await prisma.document.create({
+                data: {
+                  parcelId: result.parcelId,
+                  storageUrl: docUrl,
+                  sha256: documentHash,
+                  uploadedBy: owner.toLowerCase(),
+                },
+              });
+              await prisma.parcelMeta.update({
+                where: { id: result.parcelId },
+                data: { currentDocId: doc.id },
+              });
+            }
+            await logAudit(owner, "PARCEL_REGISTER", result.parcelId.toString());
+            return ok(result);
+          }
+          default:
+            return fail(`Unknown chain action: ${action}`);
+        }
+      }
+
+      case "scanFraud": {
+        const { transferId, parcelId } = body as { transferId?: number; parcelId?: number };
+        const alerts = [];
+        if (transferId) alerts.push(...(await scanTransfer(transferId)));
+        if (parcelId) alerts.push(...(await scanParcel(parcelId)));
+        return ok(alerts);
+      }
+
+      case "simulateDoubleSale": {
+        const parcelId = Number(body.parcelId || 2);
+        const existing = await prisma.fraudAlert.findFirst({
+          where: { parcelId, type: "DOUBLE_SALE", resolved: false },
+        });
+        if (existing) {
+          return ok({
+            id: existing.id,
+            parcelId: existing.parcelId,
+            type: existing.type,
+            severity: existing.severity,
+            detail: existing.detail,
+            resolved: existing.resolved,
+            createdAt: existing.createdAt instanceof Date ? existing.createdAt.toISOString() : String(existing.createdAt),
+          });
+        }
+        const alert = await prisma.fraudAlert.create({
+          data: {
+            parcelId,
+            type: "DOUBLE_SALE",
+            severity: "HIGH",
+            detail: `Concurrent transfer blocked on Parcel #${parcelId} — smart contract InTransfer guard triggered`,
+          },
+        });
+        await logAudit("SIMULATOR", "DOUBLE_SALE_BLOCKED", String(parcelId));
+        return ok({
+          id: alert.id,
+          parcelId: alert.parcelId,
+          type: alert.type,
+          severity: alert.severity,
+          detail: alert.detail,
+          resolved: alert.resolved,
+          createdAt: alert.createdAt instanceof Date ? alert.createdAt.toISOString() : String(alert.createdAt),
+        });
+      }
+
+      case "resolveFraud": {
+        const { id, resolved = true } = body as { id?: string; resolved?: boolean };
+        if (!id) return fail("Alert id is required");
+        const updated = await prisma.fraudAlert.update({
+          where: { id },
+          data: { resolved: Boolean(resolved) },
+        });
+        await logAudit("REGISTRAR", "FRAUD_ALERT_RESOLVED", id);
+        return ok(updated);
+      }
+
+      case "setRole": {
+        const { wallet, name, role } = body as { wallet?: string; name?: string; role?: string };
+        if (!wallet || !wallet.startsWith("0x")) return fail("Valid 0x wallet address required");
+        const normalized = wallet.toLowerCase();
+        const targetRole = role === "CITIZEN" ? "CITIZEN" : "REGISTRAR";
+        const user = await prisma.user.upsert({
+          where: { wallet: normalized },
+          create: {
+            wallet: normalized,
+            name: name?.trim() || `Officer ${wallet.slice(0, 6)}…${wallet.slice(-4)}`,
+            role: targetRole,
+          },
+          update: {
+            role: targetRole,
+            ...(name?.trim() ? { name: name.trim() } : {}),
+          },
+        });
+        await logAudit(
+          "ADMIN",
+          targetRole === "REGISTRAR" ? "GRANT_REGISTRAR_ROLE" : "REVOKE_REGISTRAR_ROLE",
+          normalized
+        );
+        return ok(user);
+      }
+
+      case "resetDemo": {
+        await resetDatabase();
+        await logAudit("SYSTEM", "DEMO_RESET", "all");
+        return ok({ reset: true });
+      }
+
+      default:
+        return fail(`Unknown op: ${op}`);
+    }
+  } catch (e) {
+    return fail(e instanceof Error ? e.message : "Operation failed", 500);
+  }
+}

@@ -10,14 +10,8 @@ import { ParcelCard } from "@/components/ParcelCard";
 import { FadeIn } from "@/components/PageTransition";
 import { connectWallet, getAuthorizedAddress, getConnectedAddress } from "@/lib/wallet";
 import { DEMO_WALLETS } from "@/lib/demo-constants";
+import { bhumiApi } from "@/lib/api-client";
 import type { Parcel } from "@/lib/types";
-
-async function fetchParcelsByOwner(owner: string): Promise<Parcel[]> {
-  const res = await fetch(`/api/parcels?owner=${encodeURIComponent(owner)}`);
-  const json = await res.json();
-  if (!json.ok) throw new Error(json.error || "Failed to load parcels");
-  return json.data as Parcel[];
-}
 
 export default function PortalParcelsPage() {
   const [parcels, setParcels] = useState<Parcel[]>([]);
@@ -34,7 +28,7 @@ export default function PortalParcelsPage() {
         setParcels([]);
         return;
       }
-      const data = await fetchParcelsByOwner(owner);
+      const data = await bhumiApi.getParcelsByOwner(owner);
       setParcels(data);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Failed to load parcels");
@@ -75,6 +69,12 @@ export default function PortalParcelsPage() {
     }
   };
 
+  const selectDemoWallet = (addr: string) => {
+    setError("");
+    setWallet(addr);
+    load(addr);
+  };
+
   return (
     <div className="min-h-screen flex flex-col bg-surface-light">
       <Navbar />
@@ -87,12 +87,42 @@ export default function PortalParcelsPage() {
 
       <main id="main-content" className="flex-1 py-10 px-4 md:px-8">
         <div className="max-w-4xl mx-auto">
+          <div className="gov-card p-4 mb-6 flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-semibold text-gov-navy mr-1">Switch Demo Account:</span>
+            {[
+              { label: "Seller (0x7099…79C8)", addr: DEMO_WALLETS.seller },
+              { label: "Buyer (0x3C44…93BC)", addr: DEMO_WALLETS.buyer },
+              { label: "Owner #3 (0x90F7…b906)", addr: DEMO_WALLETS.owner3 },
+            ].map((item) => (
+              <button
+                key={item.addr}
+                type="button"
+                onClick={() => selectDemoWallet(item.addr)}
+                className={`px-2.5 py-1 rounded font-mono transition-colors ${
+                  wallet?.toLowerCase() === item.addr.toLowerCase()
+                    ? "bg-gov-blue text-white"
+                    : "bg-gov-blue-light text-gov-blue hover:bg-gov-blue hover:text-white"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={handleConnect}
+              disabled={connecting}
+              className="ml-auto px-2.5 py-1 rounded border border-gov-border hover:bg-gov-grey text-gov-navy font-medium disabled:opacity-50"
+            >
+              {connecting ? "Connecting…" : "Use MetaMask"}
+            </button>
+          </div>
+
           {!wallet && (
             <div className="gov-card-elevated p-8 text-center">
               <Wallet className="w-12 h-12 text-gov-blue mx-auto mb-4" />
               <h2 className="text-lg font-bold text-gov-navy">Connect Your Wallet</h2>
               <p className="text-gov-muted text-sm mt-2 mb-6">
-                Your wallet address is your on-chain identity. Connect MetaMask to view parcels you own.
+                Connect MetaMask or pick a Demo Account above to view parcels owned by that address.
               </p>
               <div className="flex flex-wrap justify-center gap-3">
                 <button
@@ -103,10 +133,7 @@ export default function PortalParcelsPage() {
                   {connecting ? "Connecting…" : "Connect Wallet"}
                 </button>
                 <button
-                  onClick={() => {
-                    setWallet(DEMO_WALLETS.seller);
-                    load(DEMO_WALLETS.seller);
-                  }}
+                  onClick={() => selectDemoWallet(DEMO_WALLETS.seller)}
                   className="gov-btn-secondary"
                 >
                   Use Demo Seller Wallet
@@ -117,7 +144,7 @@ export default function PortalParcelsPage() {
 
           {wallet && (
             <p className="text-sm text-gov-muted mb-6 font-mono">
-              Connected: {wallet}
+              Active Wallet: {wallet}
             </p>
           )}
 
@@ -136,7 +163,7 @@ export default function PortalParcelsPage() {
             <div className="gov-card p-8 text-center">
               <p className="text-gov-navy font-semibold">No parcels found</p>
               <p className="text-gov-muted text-sm mt-2">
-                No registered parcels are linked to this wallet yet.
+                No registered parcels are currently owned by this wallet. Switch accounts above or complete a transfer.
               </p>
               <Link href="/verify" className="gov-btn-primary mt-6 inline-flex items-center gap-2">
                 Search Public Registry <ArrowRight className="w-4 h-4" />
@@ -148,9 +175,7 @@ export default function PortalParcelsPage() {
             <div className="grid md:grid-cols-2 gap-5">
               {parcels.map((p, i) => (
                 <FadeIn key={p.id} delay={i * 0.1}>
-                  <Link href={`/verify/${p.id}`}>
-                    <ParcelCard parcel={p} />
-                  </Link>
+                  <ParcelCard parcel={p} />
                 </FadeIn>
               ))}
             </div>

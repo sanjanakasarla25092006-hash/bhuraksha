@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { Download, ArrowRight } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
@@ -10,30 +12,43 @@ import { DEMO_WALLETS } from "@/lib/demo-constants";
 import type { TransferRequest, AiReport } from "@/lib/types";
 import { shortenAddress } from "@/lib/wallet";
 
+const STATUS_BADGE: Record<string, string> = {
+  PendingBuyer: "bg-amber-100 text-amber-800 border-amber-200",
+  PendingRegistrar: "bg-blue-100 text-blue-800 border-blue-200",
+  Completed: "bg-green-100 text-green-800 border-green-200",
+  Rejected: "bg-red-100 text-red-800 border-red-200",
+};
+
 export default function DashboardTransfersPage() {
   const [transfers, setTransfers] = useState<TransferRequest[]>([]);
   const [reports, setReports] = useState<Record<number, AiReport>>({});
+  const [finalizedHashes, setFinalizedHashes] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState<number | null>(null);
 
   const load = () => {
     bhumiApi.getTransfers(DEMO_WALLETS.registrar, "REGISTRAR").then(setTransfers).catch(() => {});
   };
 
-  useEffect(() => { load(); }, []);
+  useEffect(() => {
+    load();
+  }, []);
 
   const finalize = async (tid: number, parcelId: number) => {
     const report = reports[tid];
     if (report && (report.verdict === "LIKELY_FORGED" || report.riskScore >= 70)) {
-      alert("Cannot finalize — document flagged as LIKELY_FORGED. Override not permitted in demo.");
+      alert("Cannot finalize — document flagged as LIKELY_FORGED. Override not permitted.");
       return;
     }
     setLoading(tid);
     try {
-      await bhumiApi.chainAction({
+      const res = await bhumiApi.chainAction({
         action: "registrarFinalize",
         registrar: DEMO_WALLETS.registrar,
         transferId: tid,
       });
+      if (res.verificationHash) {
+        setFinalizedHashes((prev) => ({ ...prev, [tid]: res.verificationHash! }));
+      }
       await bhumiApi.scanFraud({ transferId: tid, parcelId });
       load();
     } catch (e) {
@@ -44,7 +59,7 @@ export default function DashboardTransfersPage() {
   };
 
   const reject = async (tid: number) => {
-    const reason = window.prompt("Reason for rejection:");
+    const reason = window.prompt("Enter reason for rejection:");
     if (!reason) return;
     setLoading(tid);
     try {
@@ -99,20 +114,58 @@ export default function DashboardTransfersPage() {
       <main id="main-content" className="flex-1 py-10 px-4 md:px-8">
         <div className="max-w-4xl mx-auto space-y-5">
           {transfers.length === 0 && (
-            <p className="gov-card p-6 text-center text-gov-muted">No pending registrar transfers</p>
+            <div className="gov-card p-6 text-center text-gov-muted space-y-3">
+              <p>No transfers recorded yet.</p>
+              <Link href="/portal/transfer" className="gov-btn-primary inline-flex text-sm">
+                Initiate a Transfer →
+              </Link>
+            </div>
           )}
+
           {transfers.map((t) => (
             <div key={t.id} className="gov-card-elevated p-6">
-              <p className="font-mono font-bold text-gov-blue">Transfer #{t.id}</p>
-              <p className="text-sm text-gov-muted mt-1">
-                Parcel {t.parcelId} · {shortenAddress(t.seller)} → {shortenAddress(t.buyer)}
-              </p>
-              <p className="text-xs text-gov-muted mt-1">Status: {t.status}</p>
+              <div className="flex items-start justify-between gap-4 flex-wrap">
+                <div>
+                  <p className="font-mono font-bold text-gov-blue">Transfer #{t.id}</p>
+                  <p className="text-sm text-gov-muted mt-1">
+                    Parcel #{t.parcelId} · {shortenAddress(t.seller)} → {shortenAddress(t.buyer)}
+                  </p>
+                </div>
+                <span
+                  className={`text-xs font-semibold px-2.5 py-1 rounded border ${
+                    STATUS_BADGE[t.status] || "bg-slate-100 text-slate-700 border-slate-200"
+                  }`}
+                >
+                  {t.status}
+                </span>
+              </div>
 
-              {reports[t.id] && <div className="mt-4"><DocumentIntegrityReport report={reports[t.id]} /></div>}
+              {t.status === "PendingBuyer" && (
+                <p className="text-xs text-amber-700 mt-3">
+                  Waiting for Buyer signature —{" "}
+                  <Link href="/portal/approvals" className="underline font-semibold">
+                    Open Buyer Approvals →
+                  </Link>
+                </p>
+              )}
 
-              <div className="flex gap-3 mt-4 flex-wrap">
-                <button onClick={() => runDocCheck(t.id, t.parcelId, t.newDocumentHash)} className="gov-btn-secondary text-sm">
+              {reports[t.id] && (
+                <div className="mt-4">
+                  <DocumentIntegrityReport report={reports[t.id]} />
+                </div>
+              )}
+
+              {finalizedHashes[t.id] && (
+                <p className="text-xs font-mono text-gov-green bg-green-50 border border-green-200 rounded p-2 mt-3 break-all">
+                  Finalized · Verification Hash: {finalizedHashes[t.id]}
+                </p>
+              )}
+
+              <div className="flex gap-3 mt-4 flex-wrap items-center">
+                <button
+                  onClick={() => runDocCheck(t.id, t.parcelId, t.newDocumentHash)}
+                  className="gov-btn-secondary text-sm"
+                >
                   Run AI Integrity Check
                 </button>
                 <button
@@ -123,29 +176,29 @@ export default function DashboardTransfersPage() {
                   {loading === t.id ? "Finalizing…" : "Finalize on Chain"}
                 </button>
                 <button
-                  onClick={async () => {
-                    const reason = prompt("Enter reason for rejection:");
-                    if (!reason) return;
-                    setLoading(t.id);
-                    try {
-                      await bhumiApi.chainAction({
-                        action: "reject",
-                        actor: DEMO_WALLETS.registrar,
-                        transferId: t.id,
-                        reason
-                      });
-                      load();
-                    } catch (e) {
-                      alert(e instanceof Error ? e.message : "Rejection failed");
-                    } finally {
-                      setLoading(null);
-                    }
-                  }}
+                  onClick={() => reject(t.id)}
                   disabled={loading === t.id || t.status !== "PendingRegistrar"}
                   className="px-4 py-2 bg-red-100 text-red-700 hover:bg-red-200 rounded-md font-semibold text-sm disabled:opacity-40 transition-colors"
                 >
                   Reject Transfer
                 </button>
+
+                {t.status === "Completed" && (
+                  <div className="ml-auto flex gap-2">
+                    <a
+                      href={`/api/certificate/${t.parcelId}`}
+                      className="gov-btn-primary text-xs inline-flex items-center gap-1.5"
+                    >
+                      <Download className="w-3.5 h-3.5" /> Title Certificate
+                    </a>
+                    <Link
+                      href={`/verify/${t.parcelId}`}
+                      className="gov-btn-secondary text-xs inline-flex items-center gap-1"
+                    >
+                      Verify Parcel <ArrowRight className="w-3.5 h-3.5" />
+                    </Link>
+                  </div>
+                )}
               </div>
             </div>
           ))}

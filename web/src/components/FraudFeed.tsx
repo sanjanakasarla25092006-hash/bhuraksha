@@ -5,7 +5,15 @@ import type { FraudAlert } from "@/lib/types";
 import { bhumiApi } from "@/lib/api-client";
 import { AlertTriangle, Terminal, ShieldAlert, CheckCircle2 } from "lucide-react";
 
-export function FraudFeed({ refreshMs = 5000 }: { refreshMs?: number }) {
+export function FraudFeed({
+  refreshMs = 5000,
+  refreshKey = 0,
+  onAlertChanged,
+}: {
+  refreshMs?: number;
+  refreshKey?: number;
+  onAlertChanged?: () => void;
+}) {
   const [alerts, setAlerts] = useState<FraudAlert[]>([]);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
 
@@ -15,17 +23,14 @@ export function FraudFeed({ refreshMs = 5000 }: { refreshMs?: number }) {
     load();
     const id = setInterval(load, refreshMs);
     return () => clearInterval(id);
-  }, [refreshMs]);
+  }, [refreshMs, refreshKey]);
 
   const resolveAlert = async (id: string) => {
     setResolvingId(id);
     try {
-      await fetch("/api/fraud", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ id, resolved: true }),
-      });
+      await bhumiApi.resolveFraudAlert(id);
       await load();
+      onAlertChanged?.();
     } finally {
       setResolvingId(null);
     }
@@ -54,16 +59,15 @@ export function FraudFeed({ refreshMs = 5000 }: { refreshMs?: number }) {
               : "border-cyan-500/50 bg-cyan-950/30 text-cyan-400"
           }`}
         >
-          {/* Cyber scanline effect */}
           <div className="absolute inset-0 bg-gradient-to-b from-transparent via-white/5 to-transparent h-[200%] animate-scan pointer-events-none opacity-20" />
-          
+
           <div className="flex items-start gap-3 relative z-10">
             {a.severity === "HIGH" ? (
               <ShieldAlert className="w-5 h-5 shrink-0 mt-0.5 animate-pulse-fast" />
             ) : (
               <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
             )}
-            
+
             <div className="w-full">
               <div className="flex justify-between items-start border-b border-current/20 pb-1 mb-2">
                 <p className="font-bold tracking-wider text-xs uppercase">

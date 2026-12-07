@@ -15,54 +15,92 @@ async function api<T>(path: string, init?: RequestInit): Promise<T> {
   return json.data as T;
 }
 
-export const bhumiApi = {
-  getParcels: (q?: string) =>
-    api<Parcel[]>(`/api/parcels${q ? `?q=${encodeURIComponent(q)}` : ""}`),
+function postOp<T>(op: string, body: Record<string, unknown> = {}): Promise<T> {
+  return api<T>("/api/bhumi", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ op, ...body }),
+  });
+}
 
-  getParcel: (id: number | string) =>
-    api<{
+export interface AdminUser {
+  id: string;
+  wallet: string;
+  name: string;
+  role: string;
+}
+
+export interface AuditEntry {
+  id: string;
+  actor: string;
+  action: string;
+  target: string;
+  meta?: string | null;
+  createdAt: string;
+}
+
+export const bhumiApi = {
+  getParcels: (q?: string) => {
+    const params = new URLSearchParams({ op: "parcels" });
+    if (q) params.set("q", q);
+    return api<Parcel[]>(`/api/bhumi?${params}`);
+  },
+
+  getParcelsByOwner: (owner: string) => {
+    const params = new URLSearchParams({ op: "parcels", owner });
+    return api<Parcel[]>(`/api/bhumi?${params}`);
+  },
+
+  getParcel: (id: number | string) => {
+    const params = new URLSearchParams({ op: "parcel", id: String(id) });
+    return api<{
       parcel: Parcel;
       meta: ParcelMeta | null;
       document: { url: string; sha256: string; aiReport: AiReport | null } | null;
       history: TimelineEvent[];
-    }>(`/api/parcels/${id}`),
-
-  getTransfers: (wallet?: string, role?: string) => {
-    const params = new URLSearchParams();
-    if (wallet) params.set("wallet", wallet);
-    if (role) params.set("role", role);
-    return api<TransferRequest[]>(`/api/transfers?${params}`);
+    }>(`/api/bhumi?${params}`);
   },
 
-  getFraudAlerts: () => api<FraudAlert[]>("/api/fraud?resolved=false"),
+  getTransfers: (wallet?: string, role?: string) => {
+    const params = new URLSearchParams({ op: "transfers" });
+    if (wallet) params.set("wallet", wallet);
+    if (role) params.set("role", role);
+    return api<TransferRequest[]>(`/api/bhumi?${params}`);
+  },
+
+  getFraudAlerts: (resolved = false) =>
+    api<FraudAlert[]>(`/api/bhumi?op=fraud&resolved=${resolved ? "true" : "false"}`),
+
+  resolveFraudAlert: (id: string) => postOp("resolveFraud", { id, resolved: true }),
+
+  simulateDoubleSale: (parcelId = 2) => postOp<FraudAlert>("simulateDoubleSale", { parcelId }),
 
   uploadDocument: async (file: File, parcelId?: number) => {
     const form = new FormData();
     form.append("file", file);
     if (parcelId) form.append("parcelId", String(parcelId));
-    return api<UploadResult>("/api/upload", { method: "POST", body: form });
+    return api<UploadResult>("/api/bhumi", { method: "POST", body: form });
   },
 
   verifyDocument: (body: { documentId?: string; url?: string; sha256?: string; parcelId?: number }) =>
-    api<AiReport>("/api/ai/verify-doc", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
+    postOp<AiReport>("verifyDoc", body),
 
   chainAction: (body: Record<string, unknown>) =>
-    api<{ transferId?: number; parcelId?: number; txHash: string }>("/api/chain", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
+    postOp<{ transferId?: number; parcelId?: number; txHash: string; verificationHash?: string }>(
+      "chain",
+      body
+    ),
 
   scanFraud: (body: { transferId?: number; parcelId?: number }) =>
-    api<FraudAlert[]>("/api/fraud/scan", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(body),
-    }),
+    postOp<FraudAlert[]>("scanFraud", body),
 
-  getChainMode: () => api<{ mode: string }>("/api/chain"),
+  getChainMode: () => api<{ mode: string }>("/api/bhumi?op=chainMode"),
+
+  resetDemo: () => postOp<{ reset: boolean }>("resetDemo"),
+
+  getAdminState: () =>
+    api<{ users: AdminUser[]; logs: AuditEntry[] }>("/api/bhumi?op=adminState"),
+
+  setRegistrarRole: (body: { wallet: string; name?: string; role: "REGISTRAR" | "CITIZEN" }) =>
+    postOp<AdminUser>("setRole", body),
 };

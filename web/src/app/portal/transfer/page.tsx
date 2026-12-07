@@ -1,9 +1,10 @@
 "use client";
 
 import { Suspense, useEffect, useState } from "react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { ShieldX, ArrowRight } from "lucide-react";
+import { ShieldX, ArrowRight, CheckCircle2 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
@@ -17,16 +18,22 @@ import type { Parcel } from "@/lib/types";
 function TransferContent() {
   const searchParams = useSearchParams();
   const [parcelId, setParcelId] = useState("");
+  const [allParcels, setAllParcels] = useState<Parcel[]>([]);
   const [parcel, setParcel] = useState<Parcel | null>(null);
   const [step, setStep] = useState<"input" | "blocked" | "progress">("input");
   const [blockReason, setBlockReason] = useState("");
   const [buyerWallet, setBuyerWallet] = useState(DEMO_WALLETS.buyer);
   const [transferId, setTransferId] = useState<number | null>(null);
+  const [txHash, setTxHash] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [loadingParcel, setLoadingParcel] = useState(false);
   const [parcelError, setParcelError] = useState("");
   const [resetting, setResetting] = useState(false);
+
+  const refreshParcelList = () => {
+    bhumiApi.getParcels().then(setAllParcels).catch(() => {});
+  };
 
   const loadParcelById = (id: number) => {
     setLoadingParcel(true);
@@ -47,13 +54,10 @@ function TransferContent() {
   const handleResetDemo = async () => {
     setResetting(true);
     try {
-      await fetch("/api/sync", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ reset: true }),
-      });
+      await bhumiApi.resetDemo();
       setStep("input");
       setBlockReason("");
+      refreshParcelList();
       const id = Number(parcelId) || 1;
       setParcelId(String(id));
       loadParcelById(id);
@@ -61,6 +65,10 @@ function TransferContent() {
       setResetting(false);
     }
   };
+
+  useEffect(() => {
+    refreshParcelList();
+  }, []);
 
   useEffect(() => {
     const id = searchParams.get("parcelId");
@@ -84,7 +92,7 @@ function TransferContent() {
     if (parcel?.status === "InTransfer") {
       setBlockReason("This parcel already has an active transfer in progress.");
       setStep("blocked");
-      bhumiApi.scanFraud({ parcelId: id }).catch(() => {});
+      bhumiApi.simulateDoubleSale(id).catch(() => {});
       return;
     }
 
@@ -113,7 +121,9 @@ function TransferContent() {
         docUrl,
       });
       setTransferId(result.transferId ?? null);
+      setTxHash(result.txHash || "");
       await bhumiApi.scanFraud({ transferId: result.transferId, parcelId: id });
+      refreshParcelList();
       setStep("progress");
     } catch (e) {
       setBlockReason(e instanceof Error ? e.message : "Transfer blocked");
@@ -122,6 +132,15 @@ function TransferContent() {
       setSubmitting(false);
     }
   };
+
+  const quickList =
+    allParcels.length > 0
+      ? allParcels
+      : ([
+          { id: 1, district: "Medak", status: "Active" },
+          { id: 2, district: "Pune", status: "InTransfer" },
+          { id: 3, district: "Medak", status: "Active" },
+        ] as Array<Pick<Parcel, "id" | "district" | "status">>);
 
   return (
     <PageTransition>
@@ -160,22 +179,18 @@ function TransferContent() {
 
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
                   <span className="text-gov-muted">Quick select:</span>
-                  {[
-                    { id: "1", label: "Parcel #1 · Medak (Active)" },
-                    { id: "2", label: "Parcel #2 · Pune (InTransfer)" },
-                    { id: "3", label: "Parcel #3 · Medak (Active)" },
-                  ].map((p) => (
+                  {quickList.map((p) => (
                     <button
                       key={p.id}
                       type="button"
-                      onClick={() => setParcelId(p.id)}
+                      onClick={() => setParcelId(String(p.id))}
                       className={`px-2.5 py-1 rounded font-mono transition-colors ${
-                        parcelId === p.id
+                        parcelId === String(p.id)
                           ? "bg-gov-blue text-white"
                           : "bg-gov-blue-light text-gov-blue hover:bg-gov-blue hover:text-white"
                       }`}
                     >
-                      {p.label}
+                      Parcel #{p.id} · {p.district} ({p.status})
                     </button>
                   ))}
                 </div>
@@ -194,7 +209,7 @@ function TransferContent() {
                       Survey {parcel.surveyNumber} · {parcel.district}
                     </p>
                     <p className="text-gov-muted mt-1">
-                      Status: {parcel.status} · Area: {parcel.area} sq.ft
+                      Status: <strong>{parcel.status}</strong> · Area: {parcel.area.toLocaleString()} sq.ft
                     </p>
                   </div>
                 )}
@@ -219,7 +234,9 @@ function TransferContent() {
                     onChange={(e) => setFile(e.target.files?.[0] ?? null)}
                     className="gov-input mt-2"
                   />
-                  <p className="text-xs text-gov-muted mt-1">This document will be analyzed by AI for fraud detection.</p>
+                  <p className="text-xs text-gov-muted mt-1">
+                    SHA-256 hash &amp; AI forensic inspection run automatically before registrar approval.
+                  </p>
                 </div>
 
                 <button
@@ -227,7 +244,8 @@ function TransferContent() {
                   disabled={!parcelId || !file || submitting || !parcel}
                   className="gov-btn-primary mt-8 flex items-center gap-2 disabled:opacity-40"
                 >
-                  {submitting ? "Initiating on blockchain…" : "Initiate Transfer"} <ArrowRight className="w-4 h-4" />
+                  {submitting ? "Signing & initiating on-chain…" : "Sign & Initiate Transfer"}{" "}
+                  <ArrowRight className="w-4 h-4" />
                 </button>
 
                 {(!parcelId || !parcel || !file) && (
@@ -254,8 +272,11 @@ function TransferContent() {
                 className="gov-card p-8 bg-red-50 border-red-200"
               >
                 <ShieldX className="w-14 h-14 text-red-600 mx-auto mb-4" />
-                <h2 className="text-xl font-bold text-center text-red-800">Transfer Blocked</h2>
+                <h2 className="text-xl font-bold text-center text-red-800">Transfer Blocked (Double-Sale Guard)</h2>
                 <p className="text-center text-red-700 mt-2">{blockReason}</p>
+                <p className="text-center text-xs text-red-600 mt-2">
+                  A live DOUBLE_SALE fraud alert has been dispatched to the Registrar Fraud War-Room.
+                </p>
                 <div className="flex flex-wrap justify-center gap-3 mt-6">
                   <button onClick={() => setStep("input")} className="gov-btn-primary">
                     Try Another Parcel
@@ -267,6 +288,9 @@ function TransferContent() {
                   >
                     {resetting ? "Resetting…" : "Reset Demo State"}
                   </button>
+                  <Link href="/dashboard" className="gov-btn-outline">
+                    View War-Room Alert →
+                  </Link>
                 </div>
               </motion.div>
             )}
@@ -278,12 +302,38 @@ function TransferContent() {
                 animate={{ opacity: 1 }}
                 className="grid md:grid-cols-2 gap-6"
               >
-                <div className="gov-card p-6">
-                  <p className="metric-label mb-2">Transfer ID</p>
-                  <p className="text-2xl font-bold text-gov-navy">{transferId ?? "—"}</p>
-                  <p className="text-gov-muted mt-4 text-sm">
-                    Parcel {parcelId} → Buyer {buyerWallet.slice(0, 10)}…
+                <div className="gov-card p-6 space-y-3">
+                  <div className="flex items-center gap-2 text-gov-green font-semibold text-sm">
+                    <CheckCircle2 className="w-5 h-5" />
+                    Seller Cryptographic Signature Recorded
+                  </div>
+                  <div>
+                    <p className="metric-label">Transfer ID</p>
+                    <p className="text-2xl font-bold text-gov-navy">#{transferId ?? "—"}</p>
+                  </div>
+                  <p className="text-gov-muted text-sm">
+                    Parcel #{parcelId} → Buyer {buyerWallet.slice(0, 10)}…
                   </p>
+                  {txHash && (
+                    <p className="text-xs font-mono text-gov-muted break-all bg-gov-grey/50 p-2 rounded">
+                      Tx / Sig Hash: {txHash}
+                    </p>
+                  )}
+                  <div className="pt-2 flex flex-wrap gap-3">
+                    <Link href="/portal/approvals" className="gov-btn-primary text-sm inline-flex items-center gap-1.5">
+                      Next Step: Buyer Approval <ArrowRight className="w-4 h-4" />
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setStep("input");
+                        setFile(null);
+                      }}
+                      className="gov-btn-secondary text-sm"
+                    >
+                      New Transfer
+                    </button>
+                  </div>
                 </div>
                 <div className="gov-card p-6">
                   <p className="metric-label mb-4">Transfer Progress</p>

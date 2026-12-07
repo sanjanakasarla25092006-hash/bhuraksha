@@ -15,7 +15,7 @@ const MapInner = dynamic(() => import("./FraudMapInner"), {
   ),
 });
 
-export function FraudMap() {
+export function FraudMap({ refreshKey = 0 }: { refreshKey?: number }) {
   const [parcels, setParcels] = useState<Parcel[]>([]);
   const [flaggedIds, setFlaggedIds] = useState<number[]>([]);
   const [baseMap, setBaseMap] = useState<"satellite" | "standard" | "terrain">("satellite");
@@ -40,7 +40,7 @@ export function FraudMap() {
       .finally(() => {
         setLoading(false);
       });
-  }, []);
+  }, [refreshKey]);
 
   return (
     <div

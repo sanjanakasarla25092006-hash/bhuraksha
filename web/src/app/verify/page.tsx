@@ -106,6 +106,8 @@ function VerifyContent() {
         const hit = matches[0];
         if (hit?.ulpin) {
           selectUlpin(hit.ulpin);
+        } else if (hit) {
+          window.location.href = `/verify/${hit.id}`;
         } else {
           setError(`No parcel found matching "${q}". Try a 14-digit ULPIN or survey number like 142/2A.`);
         }
@@ -131,12 +133,39 @@ function VerifyContent() {
       return;
     }
 
-    const result = getParcel(normalized);
+    let result = getParcel(normalized);
     if (!result) {
-      setError("ULPIN not found in BhuRaksha registry. This parcel may not be digitised yet.");
-      setParcel(null);
-      setLoading(false);
-      return;
+      try {
+        const dynamicData = await bhumiApi.getParcel(normalized);
+        const dp = dynamicData.parcel;
+        result = {
+          ulpin: dp.ulpin || normalized,
+          state: "Telangana",
+          district: dp.district,
+          surveyNo: dp.surveyNumber,
+          area: `${dp.area.toLocaleString()} sq.ft`,
+          areaSqM: Math.round(dp.area * 0.0929),
+          landType: "Registered Parcel",
+          status: dp.status === "InTransfer" ? "pending_transfer" : "active",
+          owners: [{ name: dp.owner, share: 100 }],
+          hasLien: false,
+          hasDispute: false,
+          onChain: true,
+          lastUpdated: new Date().toISOString().slice(0, 10),
+        };
+        setChainParcelId(dp.id);
+        setParcelGeo(dp.geo || "17.75,78.05");
+        setHistory(dynamicData.history);
+        setParcel(result);
+        setVerified(true);
+        setLoading(false);
+        return;
+      } catch {
+        setError("ULPIN not found in BhuRaksha registry. This parcel may not be digitised yet.");
+        setParcel(null);
+        setLoading(false);
+        return;
+      }
     }
 
     const parcelId = ULPIN_TO_PARCEL[normalized];

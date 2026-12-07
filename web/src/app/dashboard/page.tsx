@@ -7,48 +7,115 @@ import { FraudFeed } from "@/components/FraudFeed";
 import { FraudMap } from "@/components/FraudMap";
 import { CyberMarquee } from "@/components/CyberMarquee";
 import { bhumiApi } from "@/lib/api-client";
-import { Activity, Shield, Target, Database } from "lucide-react";
+import { Activity, Shield, Target, Database, Flame, Radar, RotateCcw } from "lucide-react";
 
 export default function DashboardPage() {
   const [mode, setMode] = useState("simulator");
   const [parcelCount, setParcelCount] = useState(0);
   const [transferCount, setTransferCount] = useState(0);
+  const [alertCount, setAlertCount] = useState(0);
+  const [refreshKey, setRefreshKey] = useState(0);
+  const [busyAction, setBusyAction] = useState("");
 
-  useEffect(() => {
+  const loadMetrics = () => {
     bhumiApi.getChainMode().then((m) => setMode(m.mode)).catch(() => {});
     bhumiApi.getParcels().then((p) => setParcelCount(p.length)).catch(() => {});
-    bhumiApi.getTransfers(undefined, "REGISTRAR").then((t) => setTransferCount(t.length)).catch(() => {});
-  }, []);
+    bhumiApi
+      .getTransfers(undefined, "REGISTRAR")
+      .then((t) => setTransferCount(t.filter((x) => x.status === "PendingBuyer" || x.status === "PendingRegistrar").length))
+      .catch(() => {});
+    bhumiApi.getFraudAlerts().then((a) => setAlertCount(a.length)).catch(() => {});
+  };
+
+  useEffect(() => {
+    loadMetrics();
+  }, [refreshKey]);
+
+  const handleSimulateDoubleSale = async () => {
+    setBusyAction("doubleSale");
+    try {
+      await bhumiApi.simulateDoubleSale(2);
+      setRefreshKey((k) => k + 1);
+    } finally {
+      setBusyAction("");
+    }
+  };
+
+  const handleScanAll = async () => {
+    setBusyAction("scan");
+    try {
+      const parcels = await bhumiApi.getParcels();
+      await Promise.all(parcels.map((p) => bhumiApi.scanFraud({ parcelId: p.id })));
+      setRefreshKey((k) => k + 1);
+    } finally {
+      setBusyAction("");
+    }
+  };
+
+  const handleReset = async () => {
+    setBusyAction("reset");
+    try {
+      await bhumiApi.resetDemo();
+      setRefreshKey((k) => k + 1);
+    } finally {
+      setBusyAction("");
+    }
+  };
 
   return (
     <div className="min-h-screen flex flex-col bg-slate-950 text-slate-300">
       <Navbar />
       <CyberMarquee />
-      
+
       <main id="main-content" className="flex-1 py-6 px-4 md:px-8">
         <div className="max-w-[1400px] mx-auto space-y-6">
-          
-          <div className="flex items-center justify-between mb-8 pb-4 border-b border-slate-800">
+          <div className="flex flex-wrap items-center justify-between gap-4 mb-6 pb-4 border-b border-slate-800">
             <div>
               <h1 className="text-2xl font-mono font-bold text-slate-100 flex items-center gap-3">
                 <Shield className="w-6 h-6 text-red-500" />
                 COMMAND CENTER // REGISTRAR
               </h1>
-              <p className="font-mono text-xs text-red-500/70 mt-1 uppercase tracking-widest">Global Threat Intelligence & Asset Monitoring</p>
+              <p className="font-mono text-xs text-red-500/70 mt-1 uppercase tracking-widest">
+                Global Threat Intelligence &amp; Satellite Asset Monitoring
+              </p>
             </div>
-            <div className="hidden md:flex gap-2">
-              <span className="px-3 py-1 bg-green-500/10 text-green-400 font-mono text-xs border border-green-500/30 rounded">SYS_ONLINE</span>
-              <span className="px-3 py-1 bg-slate-800 text-slate-400 font-mono text-xs border border-slate-700 rounded">AUTH_VERIFIED</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSimulateDoubleSale}
+                disabled={!!busyAction}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-red-600 hover:bg-red-700 text-white font-mono text-xs transition-colors disabled:opacity-40"
+              >
+                <Flame className="w-3.5 h-3.5" />
+                {busyAction === "doubleSale" ? "Simulating…" : "Simulate Double-Sale"}
+              </button>
+              <button
+                type="button"
+                onClick={handleScanAll}
+                disabled={!!busyAction}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-amber-600 hover:bg-amber-700 text-white font-mono text-xs transition-colors disabled:opacity-40"
+              >
+                <Radar className="w-3.5 h-3.5" />
+                {busyAction === "scan" ? "Scanning…" : "Scan All Parcels"}
+              </button>
+              <button
+                type="button"
+                onClick={handleReset}
+                disabled={!!busyAction}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-mono text-xs transition-colors disabled:opacity-40"
+              >
+                <RotateCcw className="w-3.5 h-3.5" />
+                {busyAction === "reset" ? "Resetting…" : "Reset Demo"}
+              </button>
             </div>
           </div>
 
-          {/* Cyber Metrics */}
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
             {[
               { label: "NETWORK MODE", value: mode.toUpperCase(), icon: Activity, color: "text-cyan-400" },
               { label: "SECURED PARCELS", value: String(parcelCount), icon: Database, color: "text-green-400" },
               { label: "PENDING ESCROW", value: String(transferCount), icon: Target, color: "text-amber-400" },
-              { label: "CHAIN ID", value: "11155111", icon: Shield, color: "text-slate-400" },
+              { label: "ACTIVE THREATS", value: String(alertCount), icon: Shield, color: alertCount > 0 ? "text-red-400" : "text-green-400" },
             ].map((k) => (
               <div key={k.label} className="relative overflow-hidden bg-slate-900 border border-slate-800 rounded-md p-5 group">
                 <div className="absolute inset-0 bg-gradient-to-br from-white/5 to-transparent opacity-0 group-hover:opacity-100 transition-opacity" />
@@ -61,13 +128,12 @@ export default function DashboardPage() {
             ))}
           </div>
 
-          {/* Main Console */}
           <div className="grid lg:grid-cols-12 gap-6">
             <div className="lg:col-span-8 flex flex-col min-h-[600px] border border-slate-800 bg-slate-900/50 rounded-md overflow-hidden relative">
               <div className="absolute top-0 inset-x-0 h-1 bg-gradient-to-r from-transparent via-cyan-500/50 to-transparent opacity-50" />
-              <FraudMap />
+              <FraudMap refreshKey={refreshKey} />
             </div>
-            
+
             <div className="lg:col-span-4 border border-slate-800 bg-slate-900/50 rounded-md p-4 flex flex-col">
               <div className="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
                 <h3 className="font-mono text-sm font-bold text-slate-300 flex items-center gap-2">
@@ -80,7 +146,11 @@ export default function DashboardPage() {
                 </span>
               </div>
               <div className="flex-1 overflow-y-auto pr-2 custom-scrollbar">
-                <FraudFeed refreshMs={4000} />
+                <FraudFeed
+                  refreshMs={4000}
+                  refreshKey={refreshKey}
+                  onAlertChanged={() => setRefreshKey((k) => k + 1)}
+                />
               </div>
             </div>
           </div>

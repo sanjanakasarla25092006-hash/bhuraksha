@@ -1,19 +1,21 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { ArrowRight, CheckCircle2 } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
 import { bhumiApi } from "@/lib/api-client";
-import { connectWallet } from "@/lib/wallet";
+import { connectWallet, shortenAddress } from "@/lib/wallet";
 import { DEMO_WALLETS } from "@/lib/demo-constants";
 import type { TransferRequest } from "@/lib/types";
-import { shortenAddress } from "@/lib/wallet";
 
 export default function ApprovalsPage() {
   const [transfers, setTransfers] = useState<TransferRequest[]>([]);
-  const [wallet, setWallet] = useState("");
+  const [wallet, setWallet] = useState(DEMO_WALLETS.buyer);
   const [loading, setLoading] = useState<number | null>(null);
+  const [receipt, setReceipt] = useState<string>("");
 
   const load = async (w: string) => {
     const data = await bhumiApi.getTransfers(w);
@@ -22,22 +24,29 @@ export default function ApprovalsPage() {
 
   useEffect(() => {
     connectWallet()
-      .then(({ address }) => { setWallet(address); return load(address); })
+      .then(({ address }) => {
+        setWallet(address);
+        return load(address);
+      })
       .catch(() => {
         setWallet(DEMO_WALLETS.buyer);
         return load(DEMO_WALLETS.buyer);
       });
   }, []);
 
-  const resolveBuyerWallet = async () =>
-    wallet || (await connectWallet().then((r) => r.address).catch(() => DEMO_WALLETS.buyer));
+  const switchWallet = (addr: string) => {
+    setWallet(addr);
+    setReceipt("");
+    load(addr);
+  };
 
   const approve = async (tid: number) => {
     setLoading(tid);
+    setReceipt("");
     try {
-      const addr = await resolveBuyerWallet();
-      await bhumiApi.chainAction({ action: "buyerApprove", buyer: addr, transferId: tid });
-      await load(addr);
+      const res = await bhumiApi.chainAction({ action: "buyerApprove", buyer: wallet, transferId: tid });
+      setReceipt(`Transfer #${tid} signed by Buyer (${shortenAddress(wallet)}). Tx: ${res.txHash}`);
+      await load(wallet);
     } catch (e) {
       alert(e instanceof Error ? e.message : "Approval failed");
     } finally {
@@ -46,13 +55,14 @@ export default function ApprovalsPage() {
   };
 
   const reject = async (tid: number) => {
-    const reason = window.prompt("Reason for rejection:");
+    const reason = window.prompt("Enter reason for rejection:");
     if (!reason) return;
     setLoading(tid);
+    setReceipt("");
     try {
-      const addr = wallet || (await connectWallet()).address;
-      await bhumiApi.chainAction({ action: "reject", actor: addr, transferId: tid, reason });
-      await load(addr);
+      await bhumiApi.chainAction({ action: "reject", actor: wallet, transferId: tid, reason });
+      setReceipt(`Transfer #${tid} rejected by Buyer. Parcel unlocked back to Active.`);
+      await load(wallet);
     } catch (e) {
       alert(e instanceof Error ? e.message : "Rejection failed");
     } finally {
@@ -72,15 +82,70 @@ export default function ApprovalsPage() {
 
       <main id="main-content" className="flex-1 py-10 px-4 md:px-8">
         <div className="max-w-3xl mx-auto space-y-4">
-          {transfers.length === 0 && (
-            <p className="gov-card p-6 text-center text-gov-muted">No pending approvals for your wallet</p>
+          <div className="gov-card p-4 flex flex-wrap items-center gap-2 text-xs">
+            <span className="font-semibold text-gov-navy">Acting as Buyer:</span>
+            {[
+              { label: "Demo Buyer (0x3C44…93BC)", addr: DEMO_WALLETS.buyer },
+              { label: "Demo Seller (0x7099…79C8)", addr: DEMO_WALLETS.seller },
+            ].map((item) => (
+              <button
+                key={item.addr}
+                type="button"
+                onClick={() => switchWallet(item.addr)}
+                className={`px-2.5 py-1 rounded font-mono transition-colors ${
+                  wallet.toLowerCase() === item.addr.toLowerCase()
+                    ? "bg-gov-blue text-white"
+                    : "bg-gov-blue-light text-gov-blue hover:bg-gov-blue hover:text-white"
+                }`}
+              >
+                {item.label}
+              </button>
+            ))}
+            <button
+              type="button"
+              onClick={() =>
+                connectWallet()
+                  .then(({ address }) => switchWallet(address))
+                  .catch((e) => alert(e instanceof Error ? e.message : "MetaMask unavailable"))
+              }
+              className="ml-auto px-2.5 py-1 rounded border border-gov-border hover:bg-gov-grey text-gov-navy font-medium"
+            >
+              Use MetaMask
+            </button>
+          </div>
+
+          {receipt && (
+            <div className="gov-card p-4 bg-green-50 border-green-200 text-sm text-gov-green flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <CheckCircle2 className="w-5 h-5 shrink-0" />
+                <span>{receipt}</span>
+              </div>
+              <Link href="/dashboard/transfers" className="gov-btn-primary text-xs inline-flex items-center gap-1">
+                Next Step: Registrar Queue <ArrowRight className="w-3.5 h-3.5" />
+              </Link>
+            </div>
           )}
+
+          {transfers.length === 0 && (
+            <div className="gov-card p-6 text-center text-gov-muted space-y-3">
+              <p>No pending buyer approvals for {shortenAddress(wallet)}.</p>
+              <div className="flex justify-center gap-3 flex-wrap text-xs">
+                <Link href="/portal/transfer" className="gov-btn-secondary">
+                  Initiate a New Transfer →
+                </Link>
+                <Link href="/dashboard/transfers" className="gov-btn-primary">
+                  Open Registrar Transfer Queue →
+                </Link>
+              </div>
+            </div>
+          )}
+
           {transfers.map((t) => (
             <div key={t.id} className="gov-card p-5 flex justify-between items-center gap-4 flex-wrap">
               <div>
-                <p className="font-semibold">Transfer #{t.id} · Parcel {t.parcelId}</p>
+                <p className="font-semibold">Transfer #{t.id} · Parcel #{t.parcelId}</p>
                 <p className="text-sm text-gov-muted">
-                  Seller {shortenAddress(t.seller)} → You
+                  Seller {shortenAddress(t.seller)} → Buyer {shortenAddress(t.buyer)}
                 </p>
               </div>
               <div className="flex gap-2">
@@ -92,20 +157,7 @@ export default function ApprovalsPage() {
                   {loading === t.id ? "Signing…" : "Review & Sign"}
                 </button>
                 <button
-                  onClick={async () => {
-                    const reason = prompt("Enter reason for rejection:");
-                    if (!reason) return;
-                    setLoading(t.id);
-                    try {
-                      const addr = await resolveBuyerWallet();
-                      await bhumiApi.chainAction({ action: "reject", actor: addr, transferId: t.id, reason });
-                      await load(addr);
-                    } catch (e) {
-                      alert(e instanceof Error ? e.message : "Rejection failed");
-                    } finally {
-                      setLoading(null);
-                    }
-                  }}
+                  onClick={() => reject(t.id)}
                   disabled={loading === t.id}
                   className="px-4 py-2 bg-red-100 text-red-700 hover:bg-red-200 rounded-md font-semibold text-sm disabled:opacity-40 transition-colors"
                 >

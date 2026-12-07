@@ -1,5 +1,8 @@
 import { PrismaClient } from "@prisma/client";
 import { randomUUID } from "crypto";
+import fs from "fs";
+import os from "os";
+import path from "path";
 
 type Row = Record<string, unknown>;
 type ModelName =
@@ -27,14 +30,44 @@ const MODEL_NAMES: ModelName[] = [
   "simTransfer",
 ];
 
+const MEM_DB_FILE = path.join(os.tmpdir(), "bhuraksha-mem-db.json");
+
 const globalForPrisma = globalThis as unknown as {
   prisma?: PrismaClient;
   bhurakshaMemTables?: MemTables;
   bhurakshaMemAutoId?: Record<string, number>;
 };
 
+function reviveDates(tables: MemTables): MemTables {
+  for (const model of MODEL_NAMES) {
+    if (!Array.isArray(tables[model])) tables[model] = [];
+    for (const row of tables[model]) {
+      if (typeof row.createdAt === "string") {
+        row.createdAt = new Date(row.createdAt);
+      }
+    }
+  }
+  return tables;
+}
+
 function getMemTables(): MemTables {
   if (!globalForPrisma.bhurakshaMemTables) {
+    try {
+      if (fs.existsSync(MEM_DB_FILE)) {
+        const parsed = JSON.parse(fs.readFileSync(MEM_DB_FILE, "utf8")) as {
+          tables?: MemTables;
+          autoId?: Record<string, number>;
+        };
+        if (parsed.tables) {
+          globalForPrisma.bhurakshaMemTables = reviveDates(parsed.tables);
+          globalForPrisma.bhurakshaMemAutoId = parsed.autoId ?? {};
+          return globalForPrisma.bhurakshaMemTables;
+        }
+      }
+    } catch {
+      // ignore corrupt cache and start fresh
+    }
+
     globalForPrisma.bhurakshaMemTables = {
       user: [],
       parcelMeta: [],
@@ -48,6 +81,18 @@ function getMemTables(): MemTables {
     };
   }
   return globalForPrisma.bhurakshaMemTables;
+}
+
+function persistMemTables() {
+  try {
+    const payload = {
+      tables: getMemTables(),
+      autoId: globalForPrisma.bhurakshaMemAutoId ?? {},
+    };
+    fs.writeFileSync(MEM_DB_FILE, JSON.stringify(payload));
+  } catch {
+    // non-fatal if /tmp is unavailable
+  }
 }
 
 function nextAutoInt(model: string): number {
@@ -142,12 +187,14 @@ function createMemDelegate(model: ModelName) {
     async create(args: { data: Row }) {
       const row = applyDefaults(model, args.data);
       table().push(row);
+      persistMemTables();
       return { ...row };
     },
     async update(args: { where: Row; data: Row }) {
       const idx = table().findIndex((r) => matchesWhere(r, args.where));
       if (idx === -1) throw new Error(`Record not found in ${model}`);
       table()[idx] = { ...table()[idx], ...args.data };
+      persistMemTables();
       return { ...table()[idx] };
     },
     async upsert(args: { where: Row; create: Row; update: Row }) {
@@ -155,9 +202,11 @@ function createMemDelegate(model: ModelName) {
       if (idx === -1) {
         const row = applyDefaults(model, args.create);
         table().push(row);
+        persistMemTables();
         return { ...row };
       }
       table()[idx] = { ...table()[idx], ...args.update };
+      persistMemTables();
       return { ...table()[idx] };
     },
     async deleteMany(args?: { where?: Row }) {
@@ -165,11 +214,13 @@ function createMemDelegate(model: ModelName) {
       if (!args?.where) {
         const count = rows.length;
         getMemTables()[model] = [];
+        persistMemTables();
         return { count };
       }
       const kept = rows.filter((r) => !matchesWhere(r, args.where));
       const count = rows.length - kept.length;
       getMemTables()[model] = kept;
+      persistMemTables();
       return { count };
     },
     async aggregate(args?: { _max?: Record<string, boolean> }) {
