@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { MapContainer, TileLayer, Polygon, Marker, Popup, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
-import { BASEMAPS, HYBRID_LABELS_URL } from "./map/constants";
+import { BASEMAPS } from "./map/constants";
 import type { Parcel } from "@/lib/types";
 
 const pinIcon = L.divIcon({
@@ -42,9 +42,8 @@ export default function ParcelPickerMap({
 
   return (
     <div className="h-64 w-full rounded-card overflow-hidden border border-gov-border relative">
-      <MapContainer center={[lat || 17.75, lng || 78.05]} zoom={14} style={{ height: "100%", width: "100%" }}>
-        <TileLayer url={sat.url} maxZoom={sat.maxZoom} attribution={sat.attribution} />
-        <TileLayer url={HYBRID_LABELS_URL} maxZoom={19} opacity={0.85} />
+      <MapContainer center={[lat || 17.75, lng || 78.05]} zoom={16} style={{ height: "100%", width: "100%" }}>
+        <TileLayer url={sat.url} subdomains={sat.subdomains} maxZoom={sat.maxZoom} attribution={sat.attribution} />
         <ClickHandler onPick={onPick} />
 
         {existingParcels.map((p) => {

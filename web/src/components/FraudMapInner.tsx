@@ -7,7 +7,7 @@ import type { Parcel } from "@/lib/types";
 import "leaflet/dist/leaflet.css";
 
 import LayerMenu from "./map/LayerMenu";
-import { BASEMAPS, HYBRID_LABELS_URL } from "./map/constants";
+import { BASEMAPS } from "./map/constants";
 import { LocationIcon } from "./map/MapIcons";
 import SearchBar from "./map/SearchBar";
 
@@ -155,16 +155,9 @@ export default function FraudMapInner({
           key={activeBaseMap.key}
           attribution={activeBaseMap.attribution}
           url={activeBaseMap.url}
+          subdomains={activeBaseMap.subdomains}
           maxZoom={activeBaseMap.maxZoom}
         />
-        {activeBaseMap.key === "satellite" && (
-          <TileLayer
-            key="hybrid-labels"
-            url={HYBRID_LABELS_URL}
-            maxZoom={19}
-            opacity={0.85}
-          />
-        )}
         {filteredParcels.map((p) => {
           const [lat, lng] = p.geo.split(",").map(Number);
           const isFlagged = flaggedParcelIds.includes(p.id);
