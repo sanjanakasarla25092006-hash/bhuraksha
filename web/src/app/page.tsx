@@ -22,32 +22,10 @@ import { bhumiApi } from "@/lib/api-client";
 import { useLanguage } from "@/lib/i18n";
 import type { Parcel } from "@/lib/types";
 
-const CITIZEN_SERVICES = [
-  { href: "/verify", icon: Shield, title: "Verify Parcel", desc: "Instant public ownership verification", hindi: "पार्सल सत्यापन" },
-  { href: "/portal/parcels", icon: MapPin, title: "My Parcels", desc: "View parcels linked to your wallet", hindi: "मेरे पार्सल" },
-  { href: "/portal/transfer", icon: FileSearch, title: "Initiate Transfer", desc: "Multi-party signed transfer workflow", hindi: "हस्तांतरण" },
-  { href: "/portal/approvals", icon: Users, title: "Buyer Approvals", desc: "Review and sign incoming transfers", hindi: "खरीदार अनुमोदन" },
-];
-
-const INSTITUTIONAL_PORTALS = [
-  { href: "/dashboard", icon: Building2, title: "Fraud War-Room", desc: "Live alerts, satellite map, and encroachment detection" },
-  { href: "/dashboard/transfers", icon: Building2, title: "Transfer Queue", desc: "Review and finalize pending transfers" },
-  { href: "/dashboard/register", icon: Landmark, title: "Register Parcel", desc: "Mint new land titles with satellite pin-drop" },
-  { href: "/bank", icon: Scale, title: "Bank LienLock", desc: "Freeze mortgaged land & issue bank NOCs" },
-  { href: "/admin", icon: Scale, title: "Admin Panel", desc: "Grant or revoke registrar roles & view audit trail" },
-];
-
-const STATS = [
-  { label: "On-Chain Parcels", value: "Live" },
-  { label: "Verify Time", value: "< 5 sec" },
-  { label: "Transfer Signatures", value: "3-of-3" },
-  { label: "Double-Sale Guard", value: "Active" },
-];
-
 const HIGHLIGHTS = [
   { title: "Public QR Verify", desc: "Any citizen can verify ownership in seconds — no login required." },
-  { title: "AI Forgery Detection", desc: "Claude vision analyzes documents before records are finalized." },
-  { title: "Fraud War-Room", desc: "Registrars see live alerts and a district map of flagged parcels." },
+  { title: "AI Forgery Detection", desc: "AI forensics analyze documents before records are finalized." },
+  { title: "Fraud War-Room", desc: "Registrars see live alerts and a satellite map of flagged parcels." },
   { title: "Immutable History", desc: "Every transfer is cryptographically signed and permanently recorded." },
   { title: "Multi-Party Transfers", desc: "Seller, buyer, and registrar must all sign before ownership moves." },
 ];
@@ -73,6 +51,28 @@ export default function HomePage() {
     if (!q) return;
     router.push(`/verify?q=${encodeURIComponent(q)}`);
   };
+
+  const CITIZEN_SERVICES = [
+    { href: "/verify", icon: Shield, title: t.verifyBtn, desc: t.tileVerifyDesc, hindi: "पार्सल सत्यापन" },
+    { href: "/portal/parcels", icon: MapPin, title: t.linkMyParcels, desc: t.tileMyParcelsDesc, hindi: "मेरे पार्सल" },
+    { href: "/portal/transfer", icon: FileSearch, title: t.transferPageTitle, desc: t.tileTransferDesc, hindi: "हस्तांतरण" },
+    { href: "/portal/approvals", icon: Users, title: t.approvalsPageTitle, desc: t.tileApprovalsDesc, hindi: "खरीदार अनुमोदन" },
+  ];
+
+  const INSTITUTIONAL_PORTALS = [
+    { href: "/dashboard", icon: Building2, title: t.linkWarRoom, desc: t.tileWarRoomDesc },
+    { href: "/dashboard/transfers", icon: Building2, title: t.linkTransferQueue, desc: t.tileQueueDesc },
+    { href: "/dashboard/register", icon: Landmark, title: t.linkRegisterParcel, desc: t.tileRegDesc },
+    { href: "/bank", icon: Scale, title: t.linkBankLien, desc: t.tileBankDesc },
+    { href: "/admin", icon: Scale, title: t.linkAdmin, desc: t.tileAdminDesc },
+  ];
+
+  const STATS = [
+    { label: t.stat1Label, value: t.stat1Val },
+    { label: t.stat2Label, value: t.stat2Val },
+    { label: t.stat3Label, value: t.stat3Val },
+    { label: t.stat4Label, value: t.stat4Val },
+  ];
 
   return (
     <div className="min-h-screen flex flex-col bg-surface-light">
@@ -114,14 +114,14 @@ export default function HomePage() {
                 <p className="text-gov-muted text-sm mb-5">
                   {t.publicVerifySub}
                 </p>
-                <label className="metric-label" htmlFor="hero-search">Survey Number or District</label>
+                <label className="metric-label" htmlFor="hero-search">{t.searchLabel}</label>
                 <input
                   id="hero-search"
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                  placeholder="e.g. 142/2A, Medak, or 29KA0482017452"
+                  placeholder={t.searchPlaceholder}
                   className="gov-input mt-2"
                 />
                 <button
@@ -140,8 +140,7 @@ export default function HomePage() {
           <div className="gov-notice flex items-start gap-3">
             <CheckCircle2 className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
             <p>
-              <strong>Tamper-Evident Land Ledger:</strong> Every parcel combines GIS satellite boundaries,
-              on-chain SHA-256 deed anchoring, 3-of-3 party signatures, and live AI forgery detection.
+              <strong>{t.noticeTitle}</strong> {t.noticeBody}
             </p>
           </div>
         </div>
@@ -167,21 +166,9 @@ export default function HomePage() {
             </p>
             <div className="grid md:grid-cols-3 gap-5">
               {[
-                {
-                  step: "01 · REGISTER & GEO-ANCHOR",
-                  title: "Satellite Boundary + SHA-256 Hash",
-                  desc: "Registrars mint each parcel as an immutable on-chain record linked to its GPS coordinates and cryptographic document hash.",
-                },
-                {
-                  step: "02 · 3-OF-3 TRANSFER LOCK",
-                  title: "Seller, Buyer & Registrar Sign-Off",
-                  desc: "Initiating a sale locks the parcel to InTransfer on-chain, blocking duplicate sales until buyer and registrar sign.",
-                },
-                {
-                  step: "03 · AI GATE & QR VERIFY",
-                  title: "Pre-Ledger Forgery Block & 5s Lookup",
-                  desc: "AI forensics and SHA-256 checks flag tampered deeds before finalization, while anyone can verify ownership via QR.",
-                },
+                { step: t.step1Tag, title: t.step1Title, desc: t.step1Desc },
+                { step: t.step2Tag, title: t.step2Title, desc: t.step2Desc },
+                { step: t.step3Tag, title: t.step3Title, desc: t.step3Desc },
               ].map((item) => (
                 <div key={item.step} className="gov-card p-5 border-t-4 border-t-gov-blue">
                   <p className="font-mono text-xs font-bold text-gov-saffron mb-1">{item.step}</p>
@@ -209,7 +196,7 @@ export default function HomePage() {
                     <p className="font-hindi text-xs text-gov-muted mt-0.5">{service.hindi}</p>
                     <p className="text-sm text-gov-muted mt-2">{service.desc}</p>
                     <span className="inline-flex items-center gap-1 text-gov-blue text-sm font-medium mt-3 group-hover:gap-2 transition-all">
-                      Access <ArrowRight className="w-4 h-4" />
+                      {t.accessBtn} <ArrowRight className="w-4 h-4" />
                     </span>
                   </Link>
                 </FadeIn>
@@ -220,7 +207,7 @@ export default function HomePage() {
 
         <section className="py-12 px-4 md:px-8 bg-white border-y border-gov-border">
           <div className="max-w-7xl mx-auto">
-            <h2 className="gov-section-title mb-8">Registrar & Admin</h2>
+            <h2 className="gov-section-title mb-8">{t.registrarAdminTitle}</h2>
             <div className="grid md:grid-cols-2 gap-4">
               {INSTITUTIONAL_PORTALS.map((portal) => (
                 <Link key={portal.href} href={portal.href} className="gov-service-tile flex items-start gap-4">
@@ -243,7 +230,7 @@ export default function HomePage() {
             </FadeIn>
 
             {parcelsLoading && (
-              <div className="gov-card p-8 text-center text-gov-muted">Loading parcels…</div>
+              <div className="gov-card p-8 text-center text-gov-muted">{t.loadingParcels}</div>
             )}
 
             {parcelsError && (
@@ -252,7 +239,7 @@ export default function HomePage() {
 
             {!parcelsLoading && !parcelsError && parcels.length === 0 && (
               <div className="gov-card p-8 text-center text-gov-muted">
-                No parcels registered yet. Run the seed script to populate demo data.
+                No parcels registered yet.
               </div>
             )}
 
@@ -271,21 +258,17 @@ export default function HomePage() {
         <section className="py-12 px-4 md:px-8 bg-gov-blue-light border-t border-gov-border">
           <div className="max-w-7xl mx-auto grid lg:grid-cols-2 gap-12">
             <FadeIn>
-              <h2 className="gov-section-title mb-4">About BhuRaksha</h2>
+              <h2 className="gov-section-title mb-4">{t.aboutTitle}</h2>
               <p className="text-gov-text leading-relaxed mb-4">
-                BhuRaksha creates a single, trusted, tamper-evident digital source of truth for land
-                ownership in India. Every transfer requires cryptographic signatures from the seller,
-                buyer, and authorized registrar — with AI-powered document forgery detection and a
-                real-time fraud war-room for government officers.
+                {t.aboutBody}
               </p>
               <div className="gov-disclaimer">
-                Built on Solidity + Hardhat + OpenZeppelin (ERC-721), Next.js, Prisma + Supabase,
-                and Claude vision for forensic document analysis.
+                {t.aboutStack}
               </div>
             </FadeIn>
 
             <FadeIn delay={0.1}>
-              <h3 className="font-semibold text-gov-navy mb-4">Key Capabilities</h3>
+              <h3 className="font-semibold text-gov-navy mb-4">{t.keyCapabilities}</h3>
               <div className="space-y-3">
                 {HIGHLIGHTS.map((item) => (
                   <div key={item.title} className="gov-card p-4">
@@ -295,7 +278,7 @@ export default function HomePage() {
                 ))}
               </div>
               <Link href="/verify" className="gov-btn-primary mt-6 inline-flex">
-                Try Public Verify <ArrowRight className="w-4 h-4" />
+                {t.tryVerifyBtn} <ArrowRight className="w-4 h-4" />
               </Link>
             </FadeIn>
           </div>

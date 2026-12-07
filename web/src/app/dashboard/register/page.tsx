@@ -10,6 +10,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { bhumiApi } from "@/lib/api-client";
 import { DEMO_WALLETS } from "@/lib/demo-constants";
 import { getAuthorizedAddress } from "@/lib/wallet";
+import { useLanguage } from "@/lib/i18n";
 import type { Parcel } from "@/lib/types";
 
 const PickerMap = dynamic(() => import("@/components/ParcelPickerMap"), {
@@ -31,6 +32,7 @@ function approxDistanceMeters(geoA: string, geoB: string): number {
 }
 
 export default function RegisterParcelPage() {
+  const { t } = useLanguage();
   const [form, setForm] = useState({
     surveyNumber: "",
     district: "",
@@ -130,29 +132,29 @@ export default function RegisterParcelPage() {
     <div className="min-h-screen flex flex-col bg-surface-light">
       <Navbar />
       <PageHeader
-        title="Register New Parcel"
+        title={t.regPageTitle}
         hindiTitle="नया पार्सल पंजीकृत करें"
-        subtitle="Registrar-only: pin coordinates on live satellite imagery & mint ERC-721 land title token"
-        breadcrumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Register" }]}
+        subtitle={t.regPageSub}
+        breadcrumbs={[{ label: t.grpRegistrar, href: "/dashboard" }, { label: t.linkRegisterParcel }]}
       />
 
       <main id="main-content" className="flex-1 py-10 px-4 md:px-8">
         <div className="max-w-3xl mx-auto gov-card-elevated p-6 md:p-8 space-y-5">
           <div className="flex items-center justify-between">
-            <p className="metric-label">Parcel Registration &amp; GIS Pin-Drop</p>
+            <p className="metric-label">{t.regFormTitle}</p>
             <button
               type="button"
               onClick={autoFillSample}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-gov-blue hover:underline"
             >
-              <Sparkles className="w-3.5 h-3.5" /> Auto-Fill Sample Parcel
+              <Sparkles className="w-3.5 h-3.5" /> {t.autoFillSample}
             </button>
           </div>
 
           <div className="space-y-2">
             <p className="text-xs font-semibold text-gov-navy flex items-center gap-1.5">
               <Satellite className="w-4 h-4 text-gov-blue" />
-              Click anywhere on the Satellite Map to set plot coordinates (auto-checks boundary overlap):
+              {t.mapPickHint}
             </p>
             <PickerMap
               lat={Number.isFinite(lat) ? lat : 17.38}
@@ -197,7 +199,7 @@ export default function RegisterParcelPage() {
           </div>
 
           <div>
-            <label className="metric-label">Title Document (PDF / Image)</label>
+            <label className="metric-label">{t.docFileLabel}</label>
             <input
               type="file"
               className="gov-input mt-1"
@@ -207,7 +209,7 @@ export default function RegisterParcelPage() {
           </div>
 
           <button onClick={handleRegister} disabled={loading} className="gov-btn-primary w-full disabled:opacity-40">
-            {loading ? "Registering on blockchain…" : "Register Parcel"}
+            {loading ? t.registeringBtn : t.registerParcelBtn}
           </button>
 
           {result && (

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { FraudAlert } from "@/lib/types";
 import { bhumiApi } from "@/lib/api-client";
+import { useLanguage } from "@/lib/i18n";
 import { AlertTriangle, Terminal, ShieldAlert, CheckCircle2 } from "lucide-react";
 
 export function FraudFeed({
@@ -14,6 +15,7 @@ export function FraudFeed({
   refreshKey?: number;
   onAlertChanged?: () => void;
 }) {
+  const { t } = useLanguage();
   const [alerts, setAlerts] = useState<FraudAlert[]>([]);
   const [resolvingId, setResolvingId] = useState<string | null>(null);
 
@@ -91,7 +93,7 @@ export function FraudFeed({
                   className="inline-flex items-center gap-1 text-[10px] px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-white transition-colors disabled:opacity-40"
                 >
                   <CheckCircle2 className="w-3 h-3" />
-                  {resolvingId === a.id ? "Resolving…" : "Resolve"}
+                  {resolvingId === a.id ? "…" : t.resolveBtn}
                 </button>
               </div>
             </div>

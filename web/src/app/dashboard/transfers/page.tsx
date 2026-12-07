@@ -9,6 +9,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { DocumentIntegrityReport } from "@/components/DocumentIntegrityReport";
 import { bhumiApi } from "@/lib/api-client";
 import { DEMO_WALLETS } from "@/lib/demo-constants";
+import { useLanguage } from "@/lib/i18n";
 import type { TransferRequest, AiReport } from "@/lib/types";
 import { shortenAddress } from "@/lib/wallet";
 
@@ -20,6 +21,7 @@ const STATUS_BADGE: Record<string, string> = {
 };
 
 export default function DashboardTransfersPage() {
+  const { t } = useLanguage();
   const [transfers, setTransfers] = useState<TransferRequest[]>([]);
   const [reports, setReports] = useState<Record<number, AiReport>>({});
   const [finalizedHashes, setFinalizedHashes] = useState<Record<number, string>>({});
@@ -105,10 +107,10 @@ export default function DashboardTransfersPage() {
     <div className="min-h-screen flex flex-col bg-surface-light">
       <Navbar />
       <PageHeader
-        title="Registrar Transfer Queue"
+        title={t.queuePageTitle}
         hindiTitle="पंजीयक हस्तांतरण कतार"
-        subtitle="Review documents, AI integrity reports, and finalize on-chain with cryptographic signature"
-        breadcrumbs={[{ label: "Dashboard", href: "/dashboard" }, { label: "Transfers" }]}
+        subtitle={t.queuePageSub}
+        breadcrumbs={[{ label: t.grpRegistrar, href: "/dashboard" }, { label: t.linkTransferQueue }]}
       />
 
       <main id="main-content" className="flex-1 py-10 px-4 md:px-8">
@@ -122,80 +124,80 @@ export default function DashboardTransfersPage() {
             </div>
           )}
 
-          {transfers.map((t) => (
-            <div key={t.id} className="gov-card-elevated p-6">
+          {transfers.map((tItem) => (
+            <div key={tItem.id} className="gov-card-elevated p-6">
               <div className="flex items-start justify-between gap-4 flex-wrap">
                 <div>
-                  <p className="font-mono font-bold text-gov-blue">Transfer #{t.id}</p>
+                  <p className="font-mono font-bold text-gov-blue">Transfer #{tItem.id}</p>
                   <p className="text-sm text-gov-muted mt-1">
-                    Parcel #{t.parcelId} · {shortenAddress(t.seller)} → {shortenAddress(t.buyer)}
+                    {t.parcelWord} #{tItem.parcelId} · {shortenAddress(tItem.seller)} → {shortenAddress(tItem.buyer)}
                   </p>
                 </div>
                 <span
                   className={`text-xs font-semibold px-2.5 py-1 rounded border ${
-                    STATUS_BADGE[t.status] || "bg-slate-100 text-slate-700 border-slate-200"
+                    STATUS_BADGE[tItem.status] || "bg-slate-100 text-slate-700 border-slate-200"
                   }`}
                 >
-                  {t.status}
+                  {tItem.status}
                 </span>
               </div>
 
-              {t.status === "PendingBuyer" && (
+              {tItem.status === "PendingBuyer" && (
                 <p className="text-xs text-amber-700 mt-3">
                   Waiting for Buyer signature —{" "}
                   <Link href="/portal/approvals" className="underline font-semibold">
-                    Open Buyer Approvals →
+                    {t.approvalsPageTitle} →
                   </Link>
                 </p>
               )}
 
-              {reports[t.id] && (
+              {reports[tItem.id] && (
                 <div className="mt-4">
-                  <DocumentIntegrityReport report={reports[t.id]} />
+                  <DocumentIntegrityReport report={reports[tItem.id]} />
                 </div>
               )}
 
-              {finalizedHashes[t.id] && (
+              {finalizedHashes[tItem.id] && (
                 <p className="text-xs font-mono text-gov-green bg-green-50 border border-green-200 rounded p-2 mt-3 break-all">
-                  Finalized · Verification Hash: {finalizedHashes[t.id]}
+                  Finalized · Verification Hash: {finalizedHashes[tItem.id]}
                 </p>
               )}
 
               <div className="flex gap-3 mt-4 flex-wrap items-center">
                 <button
-                  onClick={() => runDocCheck(t.id, t.parcelId, t.newDocumentHash)}
+                  onClick={() => runDocCheck(tItem.id, tItem.parcelId, tItem.newDocumentHash)}
                   className="gov-btn-secondary text-sm"
                 >
-                  Run AI Integrity Check
+                  {t.runAiCheck}
                 </button>
                 <button
-                  onClick={() => finalize(t.id, t.parcelId)}
-                  disabled={loading === t.id || t.status !== "PendingRegistrar"}
+                  onClick={() => finalize(tItem.id, tItem.parcelId)}
+                  disabled={loading === tItem.id || tItem.status !== "PendingRegistrar"}
                   className="gov-btn-primary text-sm disabled:opacity-40"
                 >
-                  {loading === t.id ? "Finalizing…" : "Finalize on Chain"}
+                  {loading === tItem.id ? t.finalizing : t.finalizeOnChain}
                 </button>
                 <button
-                  onClick={() => reject(t.id)}
-                  disabled={loading === t.id || t.status !== "PendingRegistrar"}
+                  onClick={() => reject(tItem.id)}
+                  disabled={loading === tItem.id || tItem.status !== "PendingRegistrar"}
                   className="px-4 py-2 bg-red-100 text-red-700 hover:bg-red-200 rounded-md font-semibold text-sm disabled:opacity-40 transition-colors"
                 >
-                  Reject Transfer
+                  {t.rejectTransfer}
                 </button>
 
-                {t.status === "Completed" && (
+                {tItem.status === "Completed" && (
                   <div className="ml-auto flex gap-2">
                     <a
-                      href={`/api/certificate/${t.parcelId}`}
+                      href={`/api/certificate/${tItem.parcelId}`}
                       className="gov-btn-primary text-xs inline-flex items-center gap-1.5"
                     >
-                      <Download className="w-3.5 h-3.5" /> Title Certificate
+                      <Download className="w-3.5 h-3.5" /> {t.downloadCertificate}
                     </a>
                     <Link
-                      href={`/verify/${t.parcelId}`}
+                      href={`/verify/${tItem.parcelId}`}
                       className="gov-btn-secondary text-xs inline-flex items-center gap-1"
                     >
-                      Verify Parcel <ArrowRight className="w-3.5 h-3.5" />
+                      {t.verifyBtn} <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
                   </div>
                 )}

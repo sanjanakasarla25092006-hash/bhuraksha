@@ -13,10 +13,12 @@ import { PageTransition } from "@/components/PageTransition";
 import { bhumiApi } from "@/lib/api-client";
 import { DEMO_WALLETS } from "@/lib/demo-constants";
 import { getAuthorizedAddress } from "@/lib/wallet";
+import { useLanguage } from "@/lib/i18n";
 import type { Parcel } from "@/lib/types";
 
 function TransferContent() {
   const searchParams = useSearchParams();
+  const { t } = useLanguage();
   const [parcelId, setParcelId] = useState("");
   const [allParcels, setAllParcels] = useState<Parcel[]>([]);
   const [parcel, setParcel] = useState<Parcel | null>(null);
@@ -156,17 +158,17 @@ function TransferContent() {
                 className="gov-card-elevated p-6 md:p-8"
               >
                 <div className="flex items-center justify-between mb-4">
-                  <p className="metric-label">Step 1 — Select Parcel</p>
+                  <p className="metric-label">{t.step1SelectParcel}</p>
                   <button
                     type="button"
                     onClick={handleResetDemo}
                     disabled={resetting}
                     className="text-xs text-gov-blue hover:underline font-medium disabled:opacity-40"
                   >
-                    {resetting ? "Resetting…" : "Reset Demo Parcels"}
+                    {resetting ? t.resetting : t.resetDemoParcels}
                   </button>
                 </div>
-                <label className="metric-label" htmlFor="parcel-id">Parcel ID</label>
+                <label className="metric-label" htmlFor="parcel-id">{t.parcelIdLabel}</label>
                 <input
                   id="parcel-id"
                   type="number"
@@ -178,7 +180,7 @@ function TransferContent() {
                 />
 
                 <div className="mt-3 flex flex-wrap items-center gap-2 text-xs">
-                  <span className="text-gov-muted">Quick select:</span>
+                  <span className="text-gov-muted">{t.quickSelect}</span>
                   {quickList.map((p) => (
                     <button
                       key={p.id}
@@ -227,7 +229,7 @@ function TransferContent() {
                 )}
 
                 <div className="mt-8">
-                  <label className="metric-label" htmlFor="buyer-wallet">Buyer Wallet Address</label>
+                  <label className="metric-label" htmlFor="buyer-wallet">{t.buyerWalletLabel}</label>
                   <input
                     id="buyer-wallet"
                     type="text"
@@ -238,7 +240,7 @@ function TransferContent() {
                 </div>
 
                 <div className="mt-6">
-                  <label className="metric-label" htmlFor="title-deed">New Title Deed (PDF/Image)</label>
+                  <label className="metric-label" htmlFor="title-deed">{t.newTitleDeedLabel}</label>
                   <input
                     id="title-deed"
                     type="file"
@@ -247,7 +249,7 @@ function TransferContent() {
                     className="gov-input mt-2"
                   />
                   <p className="text-xs text-gov-muted mt-1">
-                    SHA-256 hash &amp; AI forensic inspection run automatically before registrar approval.
+                    {t.deedHint}
                   </p>
                 </div>
 
@@ -256,7 +258,7 @@ function TransferContent() {
                   disabled={!parcelId || !file || submitting || !parcel}
                   className="gov-btn-primary mt-8 flex items-center gap-2 disabled:opacity-40"
                 >
-                  {submitting ? "Signing & initiating on-chain…" : "Sign & Initiate Transfer"}{" "}
+                  {submitting ? t.signingInitiating : t.signInitiateBtn}{" "}
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
@@ -271,7 +273,7 @@ function TransferContent() {
                 )}
 
                 <p className="text-xs text-gov-muted mt-4 gov-disclaimer">
-                  Seller signs first. Buyer and registrar must approve before ownership moves on-chain.
+                  {t.sellerSignsDisclaimer}
                 </p>
               </motion.div>
             )}
@@ -284,24 +286,24 @@ function TransferContent() {
                 className="gov-card p-8 bg-red-50 border-red-200"
               >
                 <ShieldX className="w-14 h-14 text-red-600 mx-auto mb-4" />
-                <h2 className="text-xl font-bold text-center text-red-800">Transfer Blocked (Double-Sale Guard)</h2>
+                <h2 className="text-xl font-bold text-center text-red-800">{t.transferBlockedTitle}</h2>
                 <p className="text-center text-red-700 mt-2">{blockReason}</p>
                 <p className="text-center text-xs text-red-600 mt-2">
                   A live DOUBLE_SALE fraud alert has been dispatched to the Registrar Fraud War-Room.
                 </p>
                 <div className="flex flex-wrap justify-center gap-3 mt-6">
                   <button onClick={() => setStep("input")} className="gov-btn-primary">
-                    Try Another Parcel
+                    {t.tryAnotherParcel}
                   </button>
                   <button
                     onClick={handleResetDemo}
                     disabled={resetting}
                     className="gov-btn-secondary disabled:opacity-40"
                   >
-                    {resetting ? "Resetting…" : "Reset Demo State"}
+                    {resetting ? t.resetting : t.resetDemoState}
                   </button>
                   <Link href="/dashboard" className="gov-btn-outline">
-                    View War-Room Alert →
+                    {t.viewWarRoomAlert}
                   </Link>
                 </div>
               </motion.div>
@@ -317,14 +319,14 @@ function TransferContent() {
                 <div className="gov-card p-6 space-y-3">
                   <div className="flex items-center gap-2 text-gov-green font-semibold text-sm">
                     <CheckCircle2 className="w-5 h-5" />
-                    Seller Cryptographic Signature Recorded
+                    {t.sellerSigRecorded}
                   </div>
                   <div>
                     <p className="metric-label">Transfer ID</p>
                     <p className="text-2xl font-bold text-gov-navy">#{transferId ?? "—"}</p>
                   </div>
                   <p className="text-gov-muted text-sm">
-                    Parcel #{parcelId} → Buyer {buyerWallet.slice(0, 10)}…
+                    {t.parcelWord} #{parcelId} → {buyerWallet.slice(0, 10)}…
                   </p>
                   {txHash && (
                     <p className="text-xs font-mono text-gov-muted break-all bg-gov-grey/50 p-2 rounded">
@@ -333,7 +335,7 @@ function TransferContent() {
                   )}
                   <div className="pt-2 flex flex-wrap gap-3">
                     <Link href="/portal/approvals" className="gov-btn-primary text-sm inline-flex items-center gap-1.5">
-                      Next Step: Buyer Approval <ArrowRight className="w-4 h-4" />
+                      {t.nextStepBuyer} <ArrowRight className="w-4 h-4" />
                     </Link>
                     <button
                       type="button"
@@ -343,12 +345,12 @@ function TransferContent() {
                       }}
                       className="gov-btn-secondary text-sm"
                     >
-                      New Transfer
+                      {t.newTransferBtn}
                     </button>
                   </div>
                 </div>
                 <div className="gov-card p-6">
-                  <p className="metric-label mb-4">Transfer Progress</p>
+                  <p className="metric-label mb-4">{t.transferProgress}</p>
                   <TransferTimeline currentStep={1} />
                 </div>
               </motion.div>
@@ -361,16 +363,17 @@ function TransferContent() {
 }
 
 export default function PortalTransferPage() {
+  const { t } = useLanguage();
   return (
     <div className="min-h-screen flex flex-col bg-surface-light">
       <Navbar />
       <PageHeader
-        title="Initiate Transfer"
+        title={t.transferPageTitle}
         hindiTitle="हस्तांतरण प्रारंभ करें"
-        subtitle="Seller workflow — initiate a multi-party signed property transfer on BhuRaksha"
+        subtitle={t.transferPageSub}
         breadcrumbs={[
-          { label: "Citizen Portal", href: "/portal/parcels" },
-          { label: "Initiate Transfer" },
+          { label: t.grpCitizen, href: "/portal/parcels" },
+          { label: t.transferPageTitle },
         ]}
       />
 

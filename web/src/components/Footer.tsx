@@ -1,7 +1,12 @@
+"use client";
+
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
+import { useLanguage } from "@/lib/i18n";
 
 export function Footer() {
+  const { t } = useLanguage();
+
   return (
     <footer className="bg-gov-navy text-white mt-auto">
       <div className="tricolor-stripe" aria-hidden="true">
@@ -14,13 +19,13 @@ export function Footer() {
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
           <div>
             <p className="text-gov-saffron text-xs font-semibold uppercase tracking-wide mb-3">
-              Citizen Portal
+              {t.footerCitizenTitle}
             </p>
             {[
-              { label: "Verify Parcel", href: "/verify" },
-              { label: "My Parcels", href: "/portal/parcels" },
-              { label: "Initiate Transfer", href: "/portal/transfer" },
-              { label: "Buyer Approvals", href: "/portal/approvals" },
+              { label: t.verifyBtn, href: "/verify" },
+              { label: t.linkMyParcels, href: "/portal/parcels" },
+              { label: t.transferPageTitle, href: "/portal/transfer" },
+              { label: t.approvalsPageTitle, href: "/portal/approvals" },
             ].map((l) => (
               <Link
                 key={l.href}
@@ -34,13 +39,14 @@ export function Footer() {
 
           <div>
             <p className="text-gov-saffron text-xs font-semibold uppercase tracking-wide mb-3">
-              Registrar & Admin
+              {t.footerRegTitle}
             </p>
             {[
-              { label: "Fraud War-Room", href: "/dashboard" },
-              { label: "Register Parcel", href: "/dashboard/register" },
-              { label: "Transfer Queue", href: "/dashboard/transfers" },
-              { label: "Admin Panel", href: "/admin" },
+              { label: t.linkWarRoom, href: "/dashboard" },
+              { label: t.linkRegisterParcel, href: "/dashboard/register" },
+              { label: t.linkTransferQueue, href: "/dashboard/transfers" },
+              { label: t.linkBankLien, href: "/bank" },
+              { label: t.linkAdmin, href: "/admin" },
             ].map((l) => (
               <Link
                 key={l.href}
@@ -54,7 +60,7 @@ export function Footer() {
 
           <div>
             <p className="text-gov-saffron text-xs font-semibold uppercase tracking-wide mb-3">
-              Related Links
+              {t.footerLinksTitle}
             </p>
             {[
               { label: "Digital India", href: "https://www.digitalindia.gov.in" },
@@ -76,29 +82,27 @@ export function Footer() {
 
           <div>
             <p className="text-gov-saffron text-xs font-semibold uppercase tracking-wide mb-3">
-              Contact & Support
+              {t.footerContactTitle}
             </p>
             <p className="text-white/70 text-sm">support@bhuraksha.gov.in</p>
             <p className="text-white/70 text-sm mt-2">Helpline: 1800-XXX-XXXX</p>
             <p className="text-white/50 text-xs mt-4 leading-relaxed">
-              BhuRaksha provides a tamper-evident blockchain land registry layer.
-              On-chain records are the source of truth for ownership.
+              {t.footerDesc}
             </p>
           </div>
         </div>
 
         <div className="mt-10 pt-6 border-t border-white/10 flex flex-col md:flex-row justify-between gap-4 text-xs text-white/50">
-          <p>© 2026 BhuRaksha. All rights reserved.</p>
+          <p>{t.footerCopy}</p>
           <div className="flex gap-4">
-            <span>Privacy Policy</span>
-            <span>Terms of Use</span>
-            <span>Accessibility</span>
+            <span>{t.footerPrivacy}</span>
+            <span>{t.footerTerms}</span>
+            <span>{t.footerAccessibility}</span>
           </div>
         </div>
 
         <p className="mt-4 text-[10px] text-white/40 leading-relaxed">
-          Disclaimer: Demonstration platform for blockchain land registry.
-          Data shown may be simulated. Official land records are maintained by State Revenue Departments.
+          {t.footerDisclaimer}
         </p>
       </div>
     </footer>

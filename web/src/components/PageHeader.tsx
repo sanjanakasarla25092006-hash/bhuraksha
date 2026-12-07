@@ -1,5 +1,8 @@
+"use client";
+
 import Link from "next/link";
 import { ChevronRight, Home } from "lucide-react";
+import { useLanguage } from "@/lib/i18n";
 
 interface Breadcrumb {
   label: string;
@@ -14,6 +17,8 @@ interface PageHeaderProps {
 }
 
 export function PageHeader({ title, subtitle, hindiTitle, breadcrumbs = [] }: PageHeaderProps) {
+  const { t } = useLanguage();
+
   return (
     <div className="bg-gov-blue text-white">
       <div className="max-w-7xl mx-auto px-4 md:px-8 py-8">
@@ -21,7 +26,7 @@ export function PageHeader({ title, subtitle, hindiTitle, breadcrumbs = [] }: Pa
           <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-white/70 mb-4">
             <Link href="/" className="hover:text-white flex items-center gap-1">
               <Home className="w-3.5 h-3.5" />
-              Home
+              {t.navHome}
             </Link>
             {breadcrumbs.map((crumb, i) => (
               <span key={i} className="flex items-center gap-1">

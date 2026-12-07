@@ -8,8 +8,10 @@ import { PageHeader } from "@/components/PageHeader";
 import { bhumiApi, type AdminUser, type AuditEntry } from "@/lib/api-client";
 import { DEMO_WALLETS } from "@/lib/demo-constants";
 import { shortenAddress } from "@/lib/wallet";
+import { useLanguage } from "@/lib/i18n";
 
 export default function AdminPage() {
+  const { t } = useLanguage();
   const [wallet, setWallet] = useState("");
   const [name, setName] = useState("");
   const [message, setMessage] = useState("");
@@ -70,10 +72,10 @@ export default function AdminPage() {
     <div className="min-h-screen flex flex-col bg-surface-light">
       <Navbar />
       <PageHeader
-        title="Government Admin Panel"
+        title={t.adminPageTitle}
         hindiTitle="सरकारी व्यवस्थापक पैनल"
-        subtitle="Grant or revoke REGISTRAR_ROLE on the permissioned blockchain network"
-        breadcrumbs={[{ label: "Admin" }]}
+        subtitle={t.adminPageSub}
+        breadcrumbs={[{ label: t.linkAdmin }]}
       />
 
       <main id="main-content" className="flex-1 py-10 px-4 md:px-8">
@@ -91,12 +93,12 @@ export default function AdminPage() {
                 }}
                 className="text-xs text-gov-blue font-semibold hover:underline"
               >
-                Auto-Fill Sample Officer
+                {t.autoFillOfficer}
               </button>
             </div>
             <div className="grid md:grid-cols-2 gap-4">
               <div>
-                <label className="metric-label">Officer Name (optional)</label>
+                <label className="metric-label">{t.officerNameLabel}</label>
                 <input
                   className="gov-input mt-1 text-sm"
                   placeholder="e.g. Sub-Registrar Medak"
@@ -105,7 +107,7 @@ export default function AdminPage() {
                 />
               </div>
               <div>
-                <label className="metric-label">Wallet to grant REGISTRAR_ROLE</label>
+                <label className="metric-label">{t.grantWalletLabel}</label>
                 <input
                   className="gov-input mt-1 font-mono text-sm"
                   placeholder="0x…"
@@ -115,13 +117,13 @@ export default function AdminPage() {
               </div>
             </div>
             <button onClick={grantRole} className="gov-btn-primary w-full" disabled={!wallet || loading}>
-              {loading ? "Updating AccessControl…" : "Grant Registrar Role"}
+              {loading ? "…" : t.grantRoleBtn}
             </button>
             {message && <p className="gov-disclaimer text-sm">{message}</p>}
           </div>
 
           <div className="gov-card p-6">
-            <h2 className="font-bold text-gov-navy mb-4">Authorized Accounts &amp; Roles</h2>
+            <h2 className="font-bold text-gov-navy mb-4">{t.authAccountsTitle}</h2>
             <div className="space-y-3">
               {users.map((u) => (
                 <div
@@ -165,7 +167,7 @@ export default function AdminPage() {
           </div>
 
           <div className="gov-card p-6">
-            <h2 className="font-bold text-gov-navy mb-4">System Audit Trail</h2>
+            <h2 className="font-bold text-gov-navy mb-4">{t.auditTrailTitle}</h2>
             {logs.length === 0 ? (
               <p className="text-sm text-gov-muted">No audit events recorded yet. Perform any registration, transfer, or role update to populate.</p>
             ) : (

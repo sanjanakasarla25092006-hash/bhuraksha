@@ -194,9 +194,9 @@ function VerifyContent() {
       <section className="py-10 px-4 md:px-8 min-h-[60vh]">
         <div className="max-w-3xl mx-auto">
           <div className="gov-card-elevated p-6 md:p-8 mb-6">
-            <h2 className="font-semibold text-gov-navy mb-1">Enter ULPIN for Verification</h2>
+            <h2 className="font-semibold text-gov-navy mb-1">{t.enterUlpinTitle}</h2>
             <p className="text-gov-muted text-sm mb-6">
-              Unique Land Parcel Identification Number — 14 alphanumeric characters
+              {t.enterUlpinSub}
             </p>
             <ULPINInput
               value={segments}
@@ -210,10 +210,10 @@ function VerifyContent() {
               disabled={segments.join("").length !== 14 || loading}
               className="gov-btn-primary mt-6 w-full md:w-auto disabled:opacity-40"
             >
-              {loading ? "Verifying on blockchain..." : "Verify Now"}
+              {loading ? t.verifyingBtn : t.verifyNowBtn}
             </button>
             <div className="mt-4 flex flex-wrap items-center gap-2 text-xs">
-              <span className="text-gov-muted">Quick demo ULPINs:</span>
+              <span className="text-gov-muted">{t.quickDemoUlpins}</span>
               {[
                 { ulpin: "29KA0482017452", label: "29KA-0482-0174-52 (Medak)" },
                 { ulpin: "27MH1234056789", label: "27MH-1234-0567-89 (Pune)" },
@@ -268,7 +268,7 @@ function VerifyContent() {
                 <div className="flex flex-col md:flex-row justify-between items-start gap-6 mb-6 pb-6 border-b border-gov-border">
                   <div>
                     <StatusBadge status="verified" className="mb-3" />
-                    <h2 className="text-xl font-bold text-gov-navy">TrustSeal Certificate — Active</h2>
+                    <h2 className="text-xl font-bold text-gov-navy">{t.verifiedTitle}</h2>
                     <p className="font-mono text-sm text-gov-muted mt-1">{formatULPIN(parcel.ulpin)}</p>
                   </div>
                   <div className="w-20 h-20 bg-gov-blue-light border border-gov-border rounded-card flex items-center justify-center p-1">
@@ -294,14 +294,14 @@ function VerifyContent() {
 
                 <div className="grid md:grid-cols-2 gap-4 mb-6">
                   {[
-                    { label: "Owner", value: parcel.owners.map((o) => o.name).join(", ") },
-                    { label: "Area", value: parcel.area },
-                    { label: "District", value: `${parcel.district}, ${parcel.state}` },
-                    { label: "Survey No.", value: parcel.surveyNo },
-                    { label: "Land Type", value: parcel.landType },
-                    { label: "On-Chain Status", value: parcel.onChain ? "Confirmed" : "Pending" },
-                    { label: "Liens", value: parcel.hasLien ? "Active lien" : "None" },
-                    { label: "Disputes", value: parcel.hasDispute ? "Active" : "None" },
+                    { label: t.labelOwner, value: parcel.owners.map((o) => o.name).join(", ") },
+                    { label: t.labelArea, value: parcel.area },
+                    { label: t.labelDistrict, value: `${parcel.district}, ${parcel.state}` },
+                    { label: t.labelSurvey, value: parcel.surveyNo },
+                    { label: t.labelLandType, value: parcel.landType },
+                    { label: t.labelOnChain, value: parcel.onChain ? t.statusVerified : t.statusPending },
+                    { label: t.labelLiens, value: parcel.hasLien ? "Active lien" : "None" },
+                    { label: t.labelDisputes, value: parcel.hasDispute ? "Active" : "None" },
                   ].map((row) => (
                     <div key={row.label} className="border-b border-gov-border pb-3">
                       <p className="metric-label">{row.label}</p>
@@ -313,17 +313,17 @@ function VerifyContent() {
                 <div className="flex gap-3 flex-wrap">
                   {chainParcelId && (
                     <Link href={`/verify/${chainParcelId}`} className="gov-btn-saffron text-sm">
-                      Full Blockchain Verify
+                      {t.fullChainVerify}
                     </Link>
                   )}
                   {chainParcelId && (
                     <a href={`/api/certificate/${chainParcelId}`} className="gov-btn-primary flex items-center gap-2 text-sm">
-                      <Download className="w-4 h-4" /> Download TrustSeal PDF
+                      <Download className="w-4 h-4" /> {t.downloadTrustSeal}
                     </a>
                   )}
                   {!chainParcelId && (
                     <button className="gov-btn-primary flex items-center gap-2 text-sm">
-                      <Download className="w-4 h-4" /> Download TrustSeal PDF
+                      <Download className="w-4 h-4" /> {t.downloadTrustSeal}
                     </button>
                   )}
                   <button
@@ -338,14 +338,14 @@ function VerifyContent() {
                     }}
                     className="gov-btn-secondary flex items-center gap-2 text-sm"
                   >
-                    <Share2 className="w-4 h-4" /> {copied ? "Link Copied!" : "Share"}
+                    <Share2 className="w-4 h-4" /> {copied ? t.copiedBtn : t.shareBtn}
                   </button>
                   <button
                     type="button"
                     onClick={() => window.print()}
                     className="gov-btn-outline flex items-center gap-2 text-sm"
                   >
-                    <Printer className="w-4 h-4" /> Print
+                    <Printer className="w-4 h-4" /> {t.printBtn}
                   </button>
                   <button
                     type="button"
@@ -365,7 +365,7 @@ function VerifyContent() {
 
                 {history.length > 0 && (
                   <div className="mt-6 pt-6 border-t border-gov-border">
-                    <h3 className="font-semibold text-gov-navy mb-3">On-Chain Ownership History</h3>
+                    <h3 className="font-semibold text-gov-navy mb-3">{t.ownershipHistory}</h3>
                     <OwnershipTimeline events={history} />
                   </div>
                 )}
@@ -381,15 +381,15 @@ function VerifyContent() {
           <div className="gov-card-elevated p-6 md:p-8 mt-8">
             <div className="flex items-center gap-2 mb-1">
               <FileCheck2 className="w-5 h-5 text-gov-blue" />
-              <h2 className="font-semibold text-gov-navy">Verify Title Document (AI & SHA-256 Forgery Check)</h2>
+              <h2 className="font-semibold text-gov-navy">{t.docVerifyTitle}</h2>
             </div>
             <p className="text-gov-muted text-sm mb-5">
-              Upload any sale deed PDF or image to detect tampering, pasted seals, or on-chain hash mismatches.
+              {t.docVerifySub}
             </p>
 
             <div className="grid md:grid-cols-2 gap-4">
               <div>
-                <label className="metric-label" htmlFor="doc-file">Title Deed (PDF / Image)</label>
+                <label className="metric-label" htmlFor="doc-file">{t.docFileLabel}</label>
                 <input
                   id="doc-file"
                   type="file"
@@ -403,14 +403,14 @@ function VerifyContent() {
                 />
               </div>
               <div>
-                <label className="metric-label" htmlFor="doc-parcel">Compare On-Chain Hash (Optional)</label>
+                <label className="metric-label" htmlFor="doc-parcel">{t.docCompareLabel}</label>
                 <select
                   id="doc-parcel"
                   value={docParcelId}
                   onChange={(e) => setDocParcelId(e.target.value)}
                   className="gov-input mt-2"
                 >
-                  <option value="">Standalone AI Forensic Scan</option>
+                  <option value="">{t.docStandaloneOpt}</option>
                   <option value="1">Parcel #1 · Medak (29KA-0482-0174-52)</option>
                   <option value="2">Parcel #2 · Pune (27MH-1234-0567-89)</option>
                   <option value="3">Parcel #3 · Medak (29KA-0482-0174-53)</option>
@@ -424,7 +424,7 @@ function VerifyContent() {
               disabled={!docFile || docLoading}
               className="gov-btn-primary mt-5 disabled:opacity-40"
             >
-              {docLoading ? "Analyzing document…" : "Verify Document"}
+              {docLoading ? t.analyzingDocBtn : t.verifyDocBtn}
             </button>
 
             {docError && (
@@ -449,14 +449,15 @@ function VerifyContent() {
 }
 
 export default function VerifyPage() {
+  const { t } = useLanguage();
   return (
     <div className="min-h-screen flex flex-col bg-surface-light">
       <Navbar />
       <PageHeader
-        title="TrustSeal Verification"
+        title={t.verifyPageTitle}
         hindiTitle="ट्रस्टसील सत्यापन"
-        subtitle="Instant ownership verification anchored to permissioned blockchain records"
-        breadcrumbs={[{ label: "Verify ULPIN" }]}
+        subtitle={t.verifyPageSub}
+        breadcrumbs={[{ label: t.navVerify }]}
       />
       <main id="main-content" className="flex-1">
         <Suspense fallback={<div className="py-16 text-center text-gov-muted">Loading...</div>}>

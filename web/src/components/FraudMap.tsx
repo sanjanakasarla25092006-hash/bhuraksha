@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { Maximize2, Minimize2, Satellite } from "lucide-react";
 import type { Parcel } from "@/lib/types";
 import { bhumiApi } from "@/lib/api-client";
+import { useLanguage } from "@/lib/i18n";
 
 const MapInner = dynamic(() => import("./FraudMapInner"), {
   ssr: false,
@@ -16,6 +17,7 @@ const MapInner = dynamic(() => import("./FraudMapInner"), {
 });
 
 export function FraudMap({ refreshKey = 0 }: { refreshKey?: number }) {
+  const { t } = useLanguage();
   const [parcels, setParcels] = useState<Parcel[]>([]);
   const [flaggedIds, setFlaggedIds] = useState<number[]>([]);
   const [baseMap, setBaseMap] = useState<"satellite" | "standard" | "terrain">("satellite");
@@ -52,7 +54,7 @@ export function FraudMap({ refreshKey = 0 }: { refreshKey?: number }) {
         <div>
           <p className="text-sm font-semibold text-gov-navy flex items-center gap-1.5">
             <Satellite className="w-4 h-4 text-gov-blue" />
-            District Satellite Parcel Map
+            {t.districtSatMap}
           </p>
           <p className="text-xs text-gov-muted">
             Green = Active · Amber = In Transfer · Red = Flagged ({flaggedIds.length})

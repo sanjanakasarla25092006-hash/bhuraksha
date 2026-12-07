@@ -8,9 +8,11 @@ import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
 import { ParcelSatellitePreview } from "@/components/ParcelSatellitePreview";
 import { bhumiApi } from "@/lib/api-client";
+import { useLanguage } from "@/lib/i18n";
 import type { Parcel } from "@/lib/types";
 
 export default function BankLienLockPage() {
+  const { t } = useLanguage();
   const [parcels, setParcels] = useState<Parcel[]>([]);
   const [bankName, setBankName] = useState("State Bank of India");
   const [loanAmount, setLoanAmount] = useState("₹12,00,000");
@@ -52,10 +54,10 @@ export default function BankLienLockPage() {
     <div className="min-h-screen flex flex-col bg-surface-light">
       <Navbar />
       <PageHeader
-        title="Bank LienLock & Mortgage Portal"
+        title={t.bankPageTitle}
         hindiTitle="बैंक लियन-लॉक और बंधक पोर्टल"
-        subtitle="Prevent fraudulent resale of mortgaged land — freeze property transfers until the lending bank issues a cryptographic NOC"
-        breadcrumbs={[{ label: "Bank LienLock" }]}
+        subtitle={t.bankPageSub}
+        breadcrumbs={[{ label: t.linkBankLien }]}
       />
 
       <main id="main-content" className="flex-1 py-10 px-4 md:px-8">
@@ -63,11 +65,11 @@ export default function BankLienLockPage() {
           <div className="gov-card-elevated p-6">
             <div className="flex items-center gap-2 mb-3">
               <Landmark className="w-5 h-5 text-gov-blue" />
-              <h2 className="font-semibold text-gov-navy">Lending Institution Credentials</h2>
+              <h2 className="font-semibold text-gov-navy">{t.bankCredsTitle}</h2>
             </div>
             <div className="grid md:grid-cols-2 gap-4">
               <div>
-                <label className="metric-label">Bank / NBFC Name</label>
+                <label className="metric-label">{t.bankNameLabel}</label>
                 <input
                   className="gov-input mt-1 text-sm"
                   value={bankName}
@@ -75,7 +77,7 @@ export default function BankLienLockPage() {
                 />
               </div>
               <div>
-                <label className="metric-label">Sanctioned Loan Amount</label>
+                <label className="metric-label">{t.loanAmountLabel}</label>
                 <input
                   className="gov-input mt-1 text-sm"
                   value={loanAmount}
@@ -130,7 +132,7 @@ export default function BankLienLockPage() {
                           className="w-full gov-btn-primary text-xs inline-flex items-center justify-center gap-1.5 disabled:opacity-40"
                         >
                           <Unlock className="w-3.5 h-3.5" />
-                          {busyId === p.id ? "Issuing NOC…" : "Issue Bank NOC (Release Lien)"}
+                          {busyId === p.id ? "…" : t.releaseLienBtn}
                         </button>
                       ) : (
                         <button
@@ -140,7 +142,7 @@ export default function BankLienLockPage() {
                           className="w-full px-3 py-2 rounded-md bg-orange-600 hover:bg-orange-700 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 disabled:opacity-40 transition-colors"
                         >
                           <Lock className="w-3.5 h-3.5" />
-                          {busyId === p.id ? "Freezing…" : "Place Bank LienLock"}
+                          {busyId === p.id ? "…" : t.placeLienBtn}
                         </button>
                       )}
                       <Link

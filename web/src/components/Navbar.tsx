@@ -9,39 +9,39 @@ import { WalletButton } from "@/components/WalletButton";
 import { useLanguage } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
-const PUBLIC_LINKS = [
-  { href: "/", label: "Home" },
-  { href: "/verify", label: "Verify" },
-];
-
-const CITIZEN_LINKS = [
-  { href: "/portal/parcels", label: "My Parcels" },
-  { href: "/portal/transfer", label: "Transfer" },
-  { href: "/portal/approvals", label: "Approvals" },
-];
-
-const REGISTRAR_LINKS = [
-  { href: "/dashboard", label: "Fraud War-Room" },
-  { href: "/dashboard/register", label: "Register Parcel" },
-  { href: "/dashboard/transfers", label: "Transfer Queue" },
-];
-
-const ADMIN_LINKS = [
-  { href: "/bank", label: "Bank LienLock" },
-  { href: "/admin", label: "Admin" },
-];
-
-const PORTAL_GROUPS = [
-  { label: "Citizen Portal", links: CITIZEN_LINKS },
-  { label: "Registrar", links: REGISTRAR_LINKS },
-  { label: "Administration", links: ADMIN_LINKS },
-];
-
 export function Navbar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [portalsOpen, setPortalsOpen] = useState(false);
-  const { lang, setLang } = useLanguage();
+  const { lang, setLang, t } = useLanguage();
+
+  const PUBLIC_LINKS = [
+    { href: "/", label: t.navHome },
+    { href: "/verify", label: t.navVerify },
+  ];
+
+  const CITIZEN_LINKS = [
+    { href: "/portal/parcels", label: t.linkMyParcels },
+    { href: "/portal/transfer", label: t.linkTransfer },
+    { href: "/portal/approvals", label: t.linkApprovals },
+  ];
+
+  const REGISTRAR_LINKS = [
+    { href: "/dashboard", label: t.linkWarRoom },
+    { href: "/dashboard/register", label: t.linkRegisterParcel },
+    { href: "/dashboard/transfers", label: t.linkTransferQueue },
+  ];
+
+  const ADMIN_LINKS = [
+    { href: "/bank", label: t.linkBankLien },
+    { href: "/admin", label: t.linkAdmin },
+  ];
+
+  const PORTAL_GROUPS = [
+    { label: t.grpCitizen, links: CITIZEN_LINKS },
+    { label: t.grpRegistrar, links: REGISTRAR_LINKS },
+    { label: t.grpAdmin, links: ADMIN_LINKS },
+  ];
 
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
@@ -53,42 +53,42 @@ export function Navbar() {
       <div className="gov-topbar">
         <div className="max-w-7xl mx-auto px-4 md:px-8 py-1.5 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <span className="hidden sm:inline">Government of India</span>
+            <span className="hidden sm:inline">{t.govOfIndia}</span>
             <span className="hidden sm:inline text-white/40">|</span>
             <span className="font-hindi hidden md:inline">भारत सरकार</span>
           </div>
-          <div className="flex items-center gap-4">
-            <a href="#main-content" className="hover:text-gov-saffron transition-colors">
-              Skip to main content
+          <div className="flex items-center gap-3 md:gap-4">
+            <a href="#main-content" className="hover:text-gov-saffron transition-colors hidden sm:inline">
+              {t.skipToMain}
             </a>
             <span className="text-white/40 hidden sm:inline">|</span>
             <button
               type="button"
               onClick={() => setLang("en")}
               className={cn(
-                "hover:text-gov-saffron transition-colors hidden sm:inline",
+                "hover:text-gov-saffron transition-colors",
                 lang === "en" && "text-gov-saffron font-bold underline"
               )}
             >
               English
             </button>
-            <span className="text-white/40 hidden sm:inline">|</span>
+            <span className="text-white/40">|</span>
             <button
               type="button"
               onClick={() => setLang("hi")}
               className={cn(
-                "font-hindi hover:text-gov-saffron transition-colors hidden sm:inline",
+                "font-hindi hover:text-gov-saffron transition-colors",
                 lang === "hi" && "text-gov-saffron font-bold underline"
               )}
             >
               हिंदी
             </button>
-            <span className="text-white/40 hidden sm:inline">|</span>
+            <span className="text-white/40">|</span>
             <button
               type="button"
               onClick={() => setLang("te")}
               className={cn(
-                "hover:text-gov-saffron transition-colors hidden sm:inline",
+                "hover:text-gov-saffron transition-colors",
                 lang === "te" && "text-gov-saffron font-bold underline"
               )}
             >
@@ -114,7 +114,7 @@ export function Navbar() {
               </h1>
             </Link>
             <p className="text-xs md:text-sm text-gov-muted mt-0.5">
-              One Nation, One Land Ledger
+              {t.tagline}
             </p>
             <p className="font-hindi text-xs text-gov-muted hidden sm:block">
               एक राष्ट्र, एक भूमि खाता
@@ -123,8 +123,8 @@ export function Navbar() {
           <div className="ml-auto hidden lg:flex items-center gap-3">
             <WalletButton />
             <div className="text-right text-xs text-gov-muted">
-              <p className="font-semibold text-gov-navy">Digital India Initiative</p>
-              <p>Ministry of Rural Development</p>
+              <p className="font-semibold text-gov-navy">{t.digitalIndiaInit}</p>
+              <p>{t.ministry}</p>
             </div>
           </div>
         </div>
@@ -151,7 +151,7 @@ export function Navbar() {
                   portalActive && "gov-nav-link-active"
                 )}
               >
-                Portals <ChevronDown className="w-4 h-4" />
+                {t.navPortals} <ChevronDown className="w-4 h-4" />
               </button>
               {portalsOpen && (
                 <div className="absolute top-full left-0 mt-0 bg-white border border-gov-border rounded-card shadow-lg py-2 min-w-[220px] z-50">
@@ -181,7 +181,7 @@ export function Navbar() {
           </div>
 
           <Link href="/verify" className="hidden lg:inline-flex gov-btn-saffron text-sm my-2">
-            Verify Parcel
+            {t.navVerifyParcel}
           </Link>
 
           <button
@@ -214,7 +214,7 @@ export function Navbar() {
               onClick={() => setOpen(false)}
               className="block mt-2 gov-btn-saffron text-center"
             >
-              Verify Parcel
+              {t.navVerifyParcel}
             </Link>
           </div>
         )}

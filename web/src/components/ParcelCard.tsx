@@ -1,3 +1,5 @@
+"use client";
+
 import Link from "next/link";
 import { cn } from "@/lib/utils";
 import type { Parcel, ParcelStatus } from "@/lib/types";
@@ -5,6 +7,7 @@ import { StatusBadge } from "./StatusBadge";
 import { ParcelSatellitePreview } from "./ParcelSatellitePreview";
 import { shortenAddress } from "@/lib/wallet";
 import { formatULPIN } from "@/lib/utils";
+import { useLanguage } from "@/lib/i18n";
 import { MapPin, Ruler, User, Lock } from "lucide-react";
 
 function statusForParcel(status: ParcelStatus): "verified" | "pending" {
@@ -12,6 +15,8 @@ function statusForParcel(status: ParcelStatus): "verified" | "pending" {
 }
 
 export function ParcelCard({ parcel, className }: { parcel: Parcel; className?: string }) {
+  const { t } = useLanguage();
+
   return (
     <div
       className={cn(
@@ -30,9 +35,11 @@ export function ParcelCard({ parcel, className }: { parcel: Parcel; className?: 
       <div className="p-5">
         <div className="flex justify-between items-start mb-3">
           <div>
-            <p className="font-mono text-sm font-bold text-gov-blue">Parcel #{parcel.id}</p>
+            <p className="font-mono text-sm font-bold text-gov-blue">
+              {t.parcelWord} #{parcel.id}
+            </p>
             <p className="text-xs mt-0.5 text-gov-muted font-mono">
-              {parcel.ulpin ? formatULPIN(parcel.ulpin) : `Survey No. ${parcel.surveyNumber}`}
+              {parcel.ulpin ? formatULPIN(parcel.ulpin) : `${t.surveyNoWord} ${parcel.surveyNumber}`}
             </p>
           </div>
           <StatusBadge status={statusForParcel(parcel.status)} />
@@ -55,7 +62,7 @@ export function ParcelCard({ parcel, className }: { parcel: Parcel; className?: 
             <div className="flex items-center gap-1.5 text-xs text-orange-700 font-semibold bg-orange-50 border border-orange-200 rounded px-2 py-1">
               <Lock className="w-3.5 h-3.5 shrink-0" />
               <span>
-                LienLock: {parcel.lien.bank} ({parcel.lien.amount})
+                {t.linkBankLien}: {parcel.lien.bank} ({parcel.lien.amount})
               </span>
             </div>
           )}
@@ -67,7 +74,7 @@ export function ParcelCard({ parcel, className }: { parcel: Parcel; className?: 
             href={`/verify/${parcel.id}`}
             className="text-xs font-semibold text-gov-blue hover:underline ml-auto"
           >
-            Verify &amp; Satellite →
+            {t.verifySatelliteLink}
           </Link>
         </div>
       </div>

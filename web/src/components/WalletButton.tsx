@@ -8,9 +8,11 @@ import {
   setDemoAddress,
   shortenAddress,
 } from "@/lib/wallet";
+import { useLanguage } from "@/lib/i18n";
 import { Wallet } from "lucide-react";
 
 export function WalletButton() {
+  const { t } = useLanguage();
   const [address, setAddress] = useState<string | null>(null);
   const [isDemo, setIsDemo] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -65,7 +67,7 @@ export function WalletButton() {
             onClick={activateDemo}
             className="text-xs underline text-gov-blue font-semibold whitespace-nowrap"
           >
-            Use Demo
+            {t.useDemo}
           </button>
         </div>
       )}
@@ -78,8 +80,8 @@ export function WalletButton() {
         {address
           ? `${shortenAddress(address)}${isDemo ? " (Demo)" : ""}`
           : loading
-          ? "Connecting…"
-          : "Connect Wallet"}
+          ? t.connecting
+          : t.connectWallet}
       </button>
     </div>
   );
