@@ -6,39 +6,58 @@ import { DEMO_WALLETS } from "./demo-constants";
 const CHAIN_ID = Number(process.env.NEXT_PUBLIC_CHAIN_ID || 31337);
 
 let cachedAddress: string | null = null;
-let cachedProvider: BrowserProvider | null = null;
 
-export async function connectWallet(): Promise<{ address: string; signer: Signer }> {
+export async function connectWallet(): Promise<{ address: string; signer?: Signer }> {
   if (typeof window === "undefined" || !window.ethereum) {
-    throw new Error("MetaMask not found. Install MetaMask or use demo mode.");
+    throw new Error("MetaMask not found. Use Demo Wallet instead.");
   }
 
-  // Fast path: if already authorized, return immediately without stalling
+  // Fast path: if already authorized, return immediately
   const existing = await getAuthorizedAddress();
   if (existing) {
-    cachedProvider = new BrowserProvider(window.ethereum);
-    const signer = await cachedProvider.getSigner(existing);
-    return { address: existing, signer };
+    return { address: existing };
   }
 
-  const accounts = (await Promise.race([
-    window.ethereum.request({ method: "eth_requestAccounts" }),
-    new Promise<never>((_, reject) =>
-      setTimeout(
-        () => reject(new Error("MetaMask approval timed out — click the MetaMask fox icon in Chrome to approve.")),
-        12_000
-      )
-    ),
-  ])) as string[];
+  try {
+    const accounts = (await Promise.race([
+      window.ethereum.request({ method: "eth_requestAccounts" }),
+      new Promise<never>((_, reject) =>
+        setTimeout(
+          () =>
+            reject(
+              new Error(
+                "MetaMask is waiting — click the fox icon at Chrome's top-right to unlock/approve."
+              )
+            ),
+          12_000
+        )
+      ),
+    ])) as string[];
 
-  if (!accounts || accounts.length === 0) {
-    throw new Error("No MetaMask account selected.");
+    if (!accounts || accounts.length === 0) {
+      throw new Error("No MetaMask account selected.");
+    }
+
+    cachedAddress = accounts[0];
+    return { address: accounts[0] };
+  } catch (err: unknown) {
+    const e = err as { code?: number; message?: string };
+    if (e?.code === -32002) {
+      throw new Error("MetaMask popup already open — click the fox icon in Chrome to approve.");
+    }
+    if (e?.code === 4001) {
+      throw new Error("Connection cancelled in MetaMask.");
+    }
+    throw new Error(e?.message || "MetaMask connection failed.");
   }
+}
 
-  cachedAddress = accounts[0];
-  cachedProvider = new BrowserProvider(window.ethereum);
-  const signer = await cachedProvider.getSigner(accounts[0]);
-  return { address: accounts[0], signer };
+export async function getSigner(): Promise<Signer> {
+  if (typeof window === "undefined" || !window.ethereum) {
+    throw new Error("MetaMask not found");
+  }
+  const provider = new BrowserProvider(window.ethereum);
+  return provider.getSigner();
 }
 
 export async function getAuthorizedAddress(): Promise<string | null> {

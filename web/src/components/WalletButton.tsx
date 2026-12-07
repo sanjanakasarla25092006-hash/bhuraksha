@@ -27,6 +27,13 @@ export function WalletButton() {
     });
   }, []);
 
+  const activateDemo = useCallback(() => {
+    const demo = setDemoAddress();
+    setAddress(demo);
+    setIsDemo(true);
+    setError("");
+  }, []);
+
   const connect = useCallback(async () => {
     setLoading(true);
     setError("");
@@ -37,21 +44,31 @@ export function WalletButton() {
     } catch (e) {
       const msg = e instanceof Error ? e.message : "Connection failed";
       if (typeof window !== "undefined" && !window.ethereum) {
-        const demo = setDemoAddress();
-        setAddress(demo);
-        setIsDemo(true);
-        setError("");
+        activateDemo();
       } else {
         setError(msg);
       }
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [activateDemo]);
 
   return (
     <div className="flex items-center gap-2">
-      {error && <span className="text-xs text-red-600 max-w-[200px] truncate" title={error}>{error}</span>}
+      {error && (
+        <div className="flex items-center gap-1.5">
+          <span className="text-xs text-red-600 max-w-[190px] truncate" title={error}>
+            {error}
+          </span>
+          <button
+            type="button"
+            onClick={activateDemo}
+            className="text-xs underline text-gov-blue font-semibold whitespace-nowrap"
+          >
+            Use Demo
+          </button>
+        </div>
+      )}
       <button
         onClick={connect}
         disabled={loading}
