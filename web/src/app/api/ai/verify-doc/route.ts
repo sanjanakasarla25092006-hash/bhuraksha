@@ -9,11 +9,12 @@ export async function POST(req: NextRequest) {
   try {
     await ensureSeeded();
     const body = await req.json();
-    const { documentId, url, sha256: providedSha256, parcelId } = body as {
+    const { documentId, url, sha256: providedSha256, parcelId, forensics } = body as {
       documentId?: string;
       url?: string;
       sha256?: string;
       parcelId?: number;
+      forensics?: Parameters<typeof buildAiReport>[2];
     };
 
     let sha256Value: string | undefined = providedSha256;
@@ -42,7 +43,7 @@ export async function POST(req: NextRequest) {
       onChainHash = parcel?.documentHash ?? null;
     }
 
-    const report = await buildAiReport(sha256Value, onChainHash);
+    const report = await buildAiReport(sha256Value, onChainHash, forensics ?? null);
 
     if (documentId) {
       await prisma.document.update({

@@ -19,6 +19,7 @@ import { logAudit } from "@/lib/audit";
 import { sha256 } from "@/lib/hash";
 import { saveDocument } from "@/lib/storage";
 import { generateCertificateHtml } from "@/lib/certificate";
+import { extractDocForensics, type DocForensicSignals } from "@/lib/doc-forensics";
 import type { AiReport, Parcel, ParcelStatus } from "@/lib/types";
 
 async function listAllParcels(filters: { q?: string; owner?: string; district?: string }): Promise<Parcel[]> {
@@ -219,14 +220,37 @@ export async function POST(req: NextRequest) {
       if (!file) return fail("file is required");
       const { url } = await saveDocument(file);
       const hash = await sha256(file);
+      const bytes = new Uint8Array(await file.arrayBuffer());
+      const forensics = extractDocForensics(bytes, file.name, file.type);
       if (parcelIdStr) {
         const parcelId = parseInt(parcelIdStr, 10);
+        const [pChain, pMeta, sec] = await Promise.all([
+          getParcel(parcelId),
+          prisma.parcelMeta.findUnique({ where: { id: parcelId } }),
+          getParcelSecurityState(),
+        ]);
+        const preReport = await buildAiReport(
+          hash,
+          pChain?.documentHash ?? null,
+          forensics,
+          pChain
+            ? {
+                id: parcelId,
+                surveyNumber: pChain.surveyNumber,
+                area: pChain.area,
+                district: pChain.district,
+                ulpin: pMeta?.ulpin ?? undefined,
+                lienActive: Boolean(sec.lienMap.get(parcelId)?.active),
+              }
+            : null
+        );
         const doc = await prisma.document.create({
           data: {
             parcelId,
             storageUrl: url,
             sha256: hash,
             uploadedBy: "system",
+            aiReport: JSON.stringify(preReport),
           },
         });
         await prisma.parcelMeta.update({
@@ -242,33 +266,61 @@ export async function POST(req: NextRequest) {
 
     switch (op) {
       case "verifyDoc": {
-        const { documentId, url, sha256: providedSha256, parcelId } = body as {
+        const { documentId, url, sha256: providedSha256, parcelId, forensics } = body as {
           documentId?: string;
           url?: string;
           sha256?: string;
           parcelId?: number;
+          forensics?: DocForensicSignals;
         };
         let sha256Value: string | undefined = providedSha256;
         let docParcelId = parcelId;
+        let savedReport: AiReport | null = null;
         if (documentId) {
           const doc = await prisma.document.findUnique({ where: { id: documentId } });
           if (!doc && !sha256Value) return fail("Document not found", 404);
           if (doc) {
             sha256Value = doc.sha256;
             docParcelId = doc.parcelId;
+            if (doc.aiReport) savedReport = JSON.parse(doc.aiReport) as AiReport;
           }
         } else if (url && !sha256Value) {
           const doc = await prisma.document.findFirst({ where: { storageUrl: url } });
           sha256Value = doc?.sha256;
           docParcelId = doc?.parcelId ?? parcelId;
+          if (doc?.aiReport) savedReport = JSON.parse(doc.aiReport) as AiReport;
+        } else if (docParcelId && !forensics) {
+          const doc = await prisma.document.findFirst({
+            where: { parcelId: docParcelId, sha256: sha256Value },
+            orderBy: { createdAt: "desc" },
+          });
+          if (doc?.aiReport) savedReport = JSON.parse(doc.aiReport) as AiReport;
         }
         if (!sha256Value) return fail("documentId, url, or sha256 required");
-        let onChainHash: string | null = null;
-        if (docParcelId) {
-          const parcel = await getParcel(docParcelId);
-          onChainHash = parcel?.documentHash ?? null;
+        if (savedReport && !forensics && savedReport.forensicsSummary?.producer) {
+          return ok(savedReport);
         }
-        const report = await buildAiReport(sha256Value, onChainHash);
+        let onChainHash: string | null = null;
+        let expectedParcel = null;
+        if (docParcelId) {
+          const [parcel, pMeta, sec] = await Promise.all([
+            getParcel(docParcelId),
+            prisma.parcelMeta.findUnique({ where: { id: docParcelId } }),
+            getParcelSecurityState(),
+          ]);
+          onChainHash = parcel?.documentHash ?? null;
+          if (parcel) {
+            expectedParcel = {
+              id: docParcelId,
+              surveyNumber: parcel.surveyNumber,
+              area: parcel.area,
+              district: parcel.district,
+              ulpin: pMeta?.ulpin ?? undefined,
+              lienActive: Boolean(sec.lienMap.get(docParcelId)?.active),
+            };
+          }
+        }
+        const report = await buildAiReport(sha256Value, onChainHash, forensics ?? null, expectedParcel);
         if (docParcelId) {
           await dispatchOwnerAlert(
             docParcelId,

@@ -9,6 +9,7 @@ import type {
   OwnerAlert,
   VerificationMethod,
 } from "./types";
+import type { DocForensicSignals } from "./doc-forensics";
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(path, init);
@@ -120,8 +121,13 @@ export const bhumiApi = {
     return api<UploadResult>("/api/bhumi", { method: "POST", body: form });
   },
 
-  verifyDocument: (body: { documentId?: string; url?: string; sha256?: string; parcelId?: number }) =>
-    postOp<AiReport>("verifyDoc", body),
+  verifyDocument: (body: {
+    documentId?: string;
+    url?: string;
+    sha256?: string;
+    parcelId?: number;
+    forensics?: DocForensicSignals;
+  }) => postOp<AiReport>("verifyDoc", body),
 
   chainAction: (body: Record<string, unknown>) =>
     postOp<{

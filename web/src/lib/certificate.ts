@@ -144,7 +144,8 @@ export async function generateCertificateHtml(
     .toolbar { max-width: 860px; margin: 0 auto 14px; display: flex; justify-content: space-between; align-items: center; gap: 12px; background: #1e3a8a; color: #fff; padding: 12px 18px; border-radius: 8px; }
     .toolbar button { background: #f59e0b; color: #0f172a; border: none; padding: 9px 16px; font-weight: 700; border-radius: 6px; cursor: pointer; font-size: 13px; }
     .toolbar button:hover { background: #fbbf24; }
-    .certificate { background: #fff; max-width: 860px; margin: 0 auto; border: 2px solid #1e3a8a; border-radius: 8px; overflow: hidden; box-shadow: 0 8px 24px rgba(15,23,42,0.12); }
+    .certificate { background: #fff; max-width: 860px; margin: 0 auto; border: 3px solid #1e3a8a; outline: 2px solid #d97706; outline-offset: -8px; border-radius: 8px; overflow: hidden; box-shadow: 0 8px 24px rgba(15,23,42,0.12); }
+    .estamp-strip { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; background: linear-gradient(90deg, #eff6ff, #fffbeb); border: 1px solid #bfdbfe; border-radius: 6px; padding: 10px 14px; margin-bottom: 16px; font-size: 11px; font-family: monospace; color: #1e3a8a; }
     .tricolor { display: flex; height: 7px; }
     .tricolor div:nth-child(1) { flex: 1; background: #f59e0b; }
     .tricolor div:nth-child(2) { flex: 1; background: #ffffff; }
@@ -195,10 +196,26 @@ export async function generateCertificateHtml(
     <div class="inner">
       <div class="header">
         <div>
-          <h1>BhuRaksha — Certified Land Title &amp; Sale Deed Summary</h1>
+          <div style="font-size:10px;font-weight:800;letter-spacing:0.12em;color:#b45309;margin-bottom:3px;">INDIA NON-JUDICIAL • DEPARTMENT OF REGISTRATION &amp; STAMPS</div>
+          <h1>BhuRaksha — Certified Land Title &amp; Sale Deed</h1>
           <p>Government of India • Tamper-Evident Blockchain Land Registry</p>
         </div>
-        <span class="badge-verified">✓ ON-CHAIN VERIFIED</span>
+        <div style="display:flex;align-items:center;gap:12px;">
+          <svg width="64" height="64" viewBox="0 0 80 80" aria-label="Official Sub-Registrar Seal">
+            <circle cx="40" cy="40" r="36" fill="none" stroke="#1e3a8a" stroke-width="2.2" />
+            <circle cx="40" cy="40" r="27" fill="none" stroke="#1e3a8a" stroke-width="1" stroke-dasharray="3 2" />
+            <text x="40" y="31" text-anchor="middle" font-size="7.5" font-weight="bold" fill="#1e3a8a">SUB-REGISTRAR</text>
+            <text x="40" y="43" text-anchor="middle" font-size="8.5" font-weight="bold" fill="#15803d">VERIFIED</text>
+            <text x="40" y="54" text-anchor="middle" font-size="6.8" font-weight="bold" fill="#1e3a8a">BHURAKSHA</text>
+          </svg>
+          <span class="badge-verified">✓ ON-CHAIN VERIFIED</span>
+        </div>
+      </div>
+
+      <div class="estamp-strip">
+        <span><strong>e-STAMP CERT:</strong> IN-TS9482710${parcelId}814W</span>
+        <span><strong>GRN CHALLAN:</strong> BRK-2026-00${parcelId}49</span>
+        <span><strong>ACT:</strong> Registration Act 1908 &amp; IT Act Sec 65B</span>
       </div>
 
       <div class="section-title">1. Purchase &amp; Ownership Parties (Seller → Buyer)</div>
@@ -219,6 +236,7 @@ export async function generateCertificateHtml(
       <table class="details">
         <tr><td class="k">Parcel ID / ULPIN</td><td><strong>#${parcelId}</strong> &nbsp;|&nbsp; ULPIN: <code>${esc(parcel.ulpin ? formatULPIN(parcel.ulpin) : "Pending")}</code></td></tr>
         <tr><td class="k">Survey Number &amp; District</td><td>Survey No. <strong>${esc(parcel.surveyNumber)}</strong> · ${esc(parcel.district)} (${lat.toFixed(4)}°N, ${lng.toFixed(4)}°E)</td></tr>
+        <tr><td class="k">Schedule Boundaries (Chaturseema)</td><td><strong>North:</strong> 30 ft Panchayat Road &nbsp;|&nbsp; <strong>South:</strong> Adjacent Patta Survey &nbsp;|&nbsp; <strong>East:</strong> Feeder Canal &nbsp;|&nbsp; <strong>West:</strong> Survey Border Line</td></tr>
         <tr><td class="k">Exact Land Purchased (Feet &amp; Units)</td><td><strong>${sqFt.toLocaleString()} sq.ft</strong> &nbsp;(~${sideFt} ft × ${sideFt} ft, Perimeter ~${perimeterFt} ft) &nbsp;|&nbsp; ${sqYards.toLocaleString()} sq.yards &nbsp;|&nbsp; ${sqMeters.toLocaleString()} sq.m &nbsp;|&nbsp; ${acres} acres</td></tr>
         <tr><td class="k">Land Classification</td><td><strong>${esc(landUseLabel)}</strong></td></tr>
         <tr><td class="k">Current Farming / Cultivation Status</td><td><strong>${esc(farmingStatus)}</strong></td></tr>

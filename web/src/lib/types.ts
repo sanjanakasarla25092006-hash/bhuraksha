@@ -119,6 +119,15 @@ export interface AiReport {
   };
   reasons: string[];
   model: string;
+  forensicsSummary?: {
+    producer?: string;
+    eofCount?: number;
+    detectedSurvey?: string;
+    detectedAreaSqFt?: number;
+    hasStampCertificateNo?: boolean;
+    hasRegistrarSealText?: boolean;
+    recommendation: string;
+  };
 }
 
 export type FraudType =

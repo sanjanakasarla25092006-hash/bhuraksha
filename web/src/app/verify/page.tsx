@@ -27,6 +27,7 @@ import { GpsBoundaryChecker, type GpsUserDot } from "@/components/GpsBoundaryChe
 import { CoHeirConsentCard } from "@/components/CoHeirConsentCard";
 import { SatelliteTimeMachine } from "@/components/SatelliteTimeMachine";
 import { StampDutyEscrowCalculator } from "@/components/StampDutyEscrowCalculator";
+import { extractDocForensics } from "@/lib/doc-forensics";
 import type { Parcel as ChainParcel } from "@/lib/types";
 
 function VerifyContent() {
@@ -49,26 +50,49 @@ function VerifyContent() {
   const [docError, setDocError] = useState("");
   const [docReport, setDocReport] = useState<AiReport | null>(null);
 
-  const handleVerifyDocument = async () => {
-    if (!docFile) return;
+  const analyzeFileObject = async (targetFile: File, compareIdStr = docParcelId) => {
     setDocLoading(true);
     setDocError("");
     setDocReport(null);
     try {
-      const buf = await docFile.arrayBuffer();
+      const buf = await targetFile.arrayBuffer();
       const digest = await crypto.subtle.digest("SHA-256", buf);
       const hex = Array.from(new Uint8Array(digest))
         .map((b) => b.toString(16).padStart(2, "0"))
         .join("");
       const sha256 = `0x${hex}`;
+      const forensics = extractDocForensics(new Uint8Array(buf), targetFile.name, targetFile.type);
       const report = await bhumiApi.verifyDocument({
         sha256,
-        parcelId: docParcelId ? Number(docParcelId) : undefined,
+        parcelId: compareIdStr ? Number(compareIdStr) : undefined,
+        forensics,
       });
       setDocReport(report);
     } catch (e) {
       setDocError(e instanceof Error ? e.message : "Document verification failed");
     } finally {
+      setDocLoading(false);
+    }
+  };
+
+  const handleVerifyDocument = async () => {
+    if (!docFile) return;
+    await analyzeFileObject(docFile, docParcelId);
+  };
+
+  const loadSampleDeedAndScan = async (filename: string, parcelCompareId: string) => {
+    setDocError("");
+    setDocParcelId(parcelCompareId);
+    setDocLoading(true);
+    try {
+      const res = await fetch(`/samples/${filename}`);
+      if (!res.ok) throw new Error("Could not load sample deed PDF");
+      const blob = await res.blob();
+      const f = new File([blob], filename, { type: "application/pdf" });
+      setDocFile(f);
+      await analyzeFileObject(f, parcelCompareId);
+    } catch (e) {
+      setDocError(e instanceof Error ? e.message : "Sample scan failed");
       setDocLoading(false);
     }
   };
@@ -501,6 +525,50 @@ function VerifyContent() {
             >
               {docLoading ? t.analyzingDocBtn : t.verifyDocBtn}
             </button>
+
+            <div className="mt-4 pt-4 border-t border-gov-border flex flex-wrap items-center gap-2 text-xs">
+              <span className="text-gov-muted font-semibold">
+                Test Real-World Indian Sale Deeds:
+              </span>
+              {[
+                {
+                  file: "genuine-sale-deed.pdf",
+                  parcel: "1",
+                  label: "Genuine e-Stamp Sale Deed (Parcel #1)",
+                  cls: "bg-green-100 text-gov-green hover:bg-green-200",
+                },
+                {
+                  file: "forged-sale-deed.pdf",
+                  parcel: "1",
+                  label: "Tampered / Forged Sale Deed",
+                  cls: "bg-red-100 text-red-700 hover:bg-red-200",
+                },
+                {
+                  file: "suspicious-lien-deed.pdf",
+                  parcel: "3",
+                  label: "Suspicious Lien-Conflict Deed",
+                  cls: "bg-amber-100 text-amber-800 hover:bg-amber-200",
+                },
+              ].map((s) => (
+                <span key={s.file} className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => loadSampleDeedAndScan(s.file, s.parcel)}
+                    className={`px-2.5 py-1 rounded font-semibold transition-colors ${s.cls}`}
+                  >
+                    Scan: {s.label}
+                  </button>
+                  <a
+                    href={`/samples/${s.file}`}
+                    download={s.file}
+                    className="px-1.5 py-1 rounded border border-gov-border text-gov-blue hover:bg-gov-blue-light"
+                    title={`Download ${s.file}`}
+                  >
+                    ↓ PDF
+                  </a>
+                </span>
+              ))}
+            </div>
 
             {docError && (
               <div className="mt-4 p-4 rounded-card bg-red-50 border border-red-200 text-sm text-red-700">
