@@ -106,7 +106,12 @@ export default function VerifyByIdPage() {
                 </div>
 
                 <div className="flex gap-3 mt-6 flex-wrap">
-                  <a href={`/api/certificate/${parcel.id}`} className="gov-btn-primary flex items-center gap-2 text-sm">
+                  <a
+                    href={`/api/bhumi?op=certificate&id=${parcel.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="gov-btn-primary flex items-center gap-2 text-sm"
+                  >
                     <Download className="w-4 h-4" /> {t.downloadCertificate}
                   </a>
                   <Link href={`/portal/transfer?parcelId=${parcel.id}`} className="gov-btn-secondary text-sm">

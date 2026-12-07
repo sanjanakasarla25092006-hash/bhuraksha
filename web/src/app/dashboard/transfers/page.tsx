@@ -188,7 +188,9 @@ export default function DashboardTransfersPage() {
                 {tItem.status === "Completed" && (
                   <div className="ml-auto flex gap-2">
                     <a
-                      href={`/api/certificate/${tItem.parcelId}`}
+                      href={`/api/bhumi?op=certificate&id=${tItem.parcelId}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="gov-btn-primary text-xs inline-flex items-center gap-1.5"
                     >
                       <Download className="w-3.5 h-3.5" /> {t.downloadCertificate}

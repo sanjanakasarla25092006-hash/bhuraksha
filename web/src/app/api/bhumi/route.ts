@@ -9,6 +9,7 @@ import { buildAiReport, getFraudAlerts, scanParcel, scanTransfer } from "@/lib/f
 import { logAudit } from "@/lib/audit";
 import { sha256 } from "@/lib/hash";
 import { saveDocument } from "@/lib/storage";
+import { generateCertificateHtml } from "@/lib/certificate";
 import type { AiReport, Parcel, ParcelStatus } from "@/lib/types";
 
 async function listAllParcels(filters: { q?: string; owner?: string; district?: string }): Promise<Parcel[]> {
@@ -128,6 +129,15 @@ export async function GET(req: NextRequest) {
       case "chainMode": {
         const available = await sim.isChainAvailable();
         return ok({ mode: available && process.env.NEXT_PUBLIC_CONTRACT_ADDRESS ? "hardhat" : "simulator" });
+      }
+      case "certificate": {
+        const parcelId = parseInt(searchParams.get("id") || "0", 10);
+        const origin = req.nextUrl.origin || process.env.NEXT_PUBLIC_APP_URL || "https://bhuraksha-n32l.vercel.app";
+        const html = await generateCertificateHtml(parcelId, origin);
+        if (!html) return fail("Parcel not found", 404);
+        return new Response(html, {
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
       }
       case "adminState": {
         const [users, logs] = await Promise.all([

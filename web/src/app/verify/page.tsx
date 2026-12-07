@@ -317,7 +317,12 @@ function VerifyContent() {
                     </Link>
                   )}
                   {chainParcelId && (
-                    <a href={`/api/certificate/${chainParcelId}`} className="gov-btn-primary flex items-center gap-2 text-sm">
+                    <a
+                      href={`/api/bhumi?op=certificate&id=${chainParcelId}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="gov-btn-primary flex items-center gap-2 text-sm"
+                    >
                       <Download className="w-4 h-4" /> {t.downloadTrustSeal}
                     </a>
                   )}
