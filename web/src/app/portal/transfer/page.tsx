@@ -204,13 +204,25 @@ function TransferContent() {
                 )}
 
                 {parcel && !loadingParcel && (
-                  <div className="mt-4 p-4 bg-gov-blue-light rounded-card text-sm">
-                    <p className="font-semibold text-gov-navy">
-                      Survey {parcel.surveyNumber} · {parcel.district}
-                    </p>
-                    <p className="text-gov-muted mt-1">
-                      Status: <strong>{parcel.status}</strong> · Area: {parcel.area.toLocaleString()} sq.ft
-                    </p>
+                  <div className="mt-4 space-y-2">
+                    <div className="p-4 bg-gov-blue-light rounded-card text-sm">
+                      <p className="font-semibold text-gov-navy">
+                        Survey {parcel.surveyNumber} · {parcel.district}
+                      </p>
+                      <p className="text-gov-muted mt-1">
+                        Status: <strong>{parcel.status}</strong> · Area: {parcel.area.toLocaleString()} sq.ft
+                      </p>
+                    </div>
+                    {parcel.lien?.active && (
+                      <div className="p-3 bg-orange-50 border border-orange-200 rounded-card text-xs text-orange-800 flex items-center justify-between gap-2 flex-wrap">
+                        <span>
+                          <strong>Bank LienLock Active:</strong> {parcel.lien.bank} ({parcel.lien.amount}) — transfer will be blocked until Bank NOC is issued.
+                        </span>
+                        <Link href="/bank" className="underline font-semibold">
+                          Open Bank LienLock →
+                        </Link>
+                      </div>
+                    )}
                   </div>
                 )}
 

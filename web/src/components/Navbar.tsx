@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Menu, X, ChevronDown } from "lucide-react";
 import { GovEmblem } from "@/components/GovEmblem";
 import { WalletButton } from "@/components/WalletButton";
+import { useLanguage } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 
 const PUBLIC_LINKS = [
@@ -25,7 +26,10 @@ const REGISTRAR_LINKS = [
   { href: "/dashboard/transfers", label: "Transfer Queue" },
 ];
 
-const ADMIN_LINKS = [{ href: "/admin", label: "Admin" }];
+const ADMIN_LINKS = [
+  { href: "/bank", label: "Bank LienLock" },
+  { href: "/admin", label: "Admin" },
+];
 
 const PORTAL_GROUPS = [
   { label: "Citizen Portal", links: CITIZEN_LINKS },
@@ -37,6 +41,7 @@ export function Navbar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [portalsOpen, setPortalsOpen] = useState(false);
+  const { lang, setLang } = useLanguage();
 
   const isActive = (href: string) =>
     href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
@@ -57,12 +62,37 @@ export function Navbar() {
               Skip to main content
             </a>
             <span className="text-white/40 hidden sm:inline">|</span>
-            <button className="hover:text-gov-saffron transition-colors hidden sm:inline">
+            <button
+              type="button"
+              onClick={() => setLang("en")}
+              className={cn(
+                "hover:text-gov-saffron transition-colors hidden sm:inline",
+                lang === "en" && "text-gov-saffron font-bold underline"
+              )}
+            >
               English
             </button>
             <span className="text-white/40 hidden sm:inline">|</span>
-            <button className="font-hindi hover:text-gov-saffron transition-colors hidden sm:inline">
+            <button
+              type="button"
+              onClick={() => setLang("hi")}
+              className={cn(
+                "font-hindi hover:text-gov-saffron transition-colors hidden sm:inline",
+                lang === "hi" && "text-gov-saffron font-bold underline"
+              )}
+            >
               हिंदी
+            </button>
+            <span className="text-white/40 hidden sm:inline">|</span>
+            <button
+              type="button"
+              onClick={() => setLang("te")}
+              className={cn(
+                "hover:text-gov-saffron transition-colors hidden sm:inline",
+                lang === "te" && "text-gov-saffron font-bold underline"
+              )}
+            >
+              తెలుగు
             </button>
           </div>
         </div>

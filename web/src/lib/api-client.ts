@@ -75,6 +75,11 @@ export const bhumiApi = {
 
   simulateDoubleSale: (parcelId = 2) => postOp<FraudAlert>("simulateDoubleSale", { parcelId }),
 
+  simulateEncroachment: (parcelId = 1) => postOp<FraudAlert>("simulateEncroachment", { parcelId }),
+
+  setParcelLien: (body: { parcelId: number; active: boolean; bank?: string; amount?: string }) =>
+    postOp<{ parcelId: number; active: boolean; bank: string; amount: string }>("setLien", body),
+
   uploadDocument: async (file: File, parcelId?: number) => {
     const form = new FormData();
     form.append("file", file);
@@ -86,10 +91,13 @@ export const bhumiApi = {
     postOp<AiReport>("verifyDoc", body),
 
   chainAction: (body: Record<string, unknown>) =>
-    postOp<{ transferId?: number; parcelId?: number; txHash: string; verificationHash?: string }>(
-      "chain",
-      body
-    ),
+    postOp<{
+      transferId?: number;
+      parcelId?: number;
+      txHash: string;
+      verificationHash?: string;
+      alerts?: FraudAlert[];
+    }>("chain", body),
 
   scanFraud: (body: { transferId?: number; parcelId?: number }) =>
     postOp<FraudAlert[]>("scanFraud", body),

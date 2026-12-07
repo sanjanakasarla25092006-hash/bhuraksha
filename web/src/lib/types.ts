@@ -3,6 +3,12 @@ export type Role = "CITIZEN" | "REGISTRAR" | "ADMIN";
 export type ParcelStatus = "Active" | "InTransfer";
 export type TransferStatus = "None" | "PendingBuyer" | "PendingRegistrar" | "Completed" | "Rejected";
 
+export interface LienInfo {
+  active: boolean;
+  bank: string;
+  amount: string;
+}
+
 export interface Parcel {
   id: number;
   surveyNumber: string;
@@ -14,6 +20,7 @@ export interface Parcel {
   status: ParcelStatus;
   owner: string;
   ulpin?: string;
+  lien?: LienInfo;
 }
 
 export interface ParcelMeta {
@@ -54,7 +61,12 @@ export interface AiReport {
   model: string;
 }
 
-export type FraudType = "DOUBLE_SALE" | "OWNERSHIP_MISMATCH" | "RAPID_FLIP" | "FORGED_DOC";
+export type FraudType =
+  | "DOUBLE_SALE"
+  | "OWNERSHIP_MISMATCH"
+  | "RAPID_FLIP"
+  | "FORGED_DOC"
+  | "BOUNDARY_OVERLAP";
 export type Severity = "LOW" | "MED" | "HIGH";
 
 export interface FraudAlert {

@@ -19,6 +19,7 @@ import { Footer } from "@/components/Footer";
 import { ParcelCard } from "@/components/ParcelCard";
 import { FadeIn } from "@/components/PageTransition";
 import { bhumiApi } from "@/lib/api-client";
+import { useLanguage } from "@/lib/i18n";
 import type { Parcel } from "@/lib/types";
 
 const CITIZEN_SERVICES = [
@@ -29,10 +30,11 @@ const CITIZEN_SERVICES = [
 ];
 
 const INSTITUTIONAL_PORTALS = [
-  { href: "/dashboard", icon: Building2, title: "Fraud War-Room", desc: "Live alerts, district map, and KPIs" },
+  { href: "/dashboard", icon: Building2, title: "Fraud War-Room", desc: "Live alerts, satellite map, and encroachment detection" },
   { href: "/dashboard/transfers", icon: Building2, title: "Transfer Queue", desc: "Review and finalize pending transfers" },
-  { href: "/dashboard/register", icon: Landmark, title: "Register Parcel", desc: "Mint new land titles on-chain" },
-  { href: "/admin", icon: Scale, title: "Admin Panel", desc: "Grant or revoke registrar roles" },
+  { href: "/dashboard/register", icon: Landmark, title: "Register Parcel", desc: "Mint new land titles with satellite pin-drop" },
+  { href: "/bank", icon: Scale, title: "Bank LienLock", desc: "Freeze mortgaged land & issue bank NOCs" },
+  { href: "/admin", icon: Scale, title: "Admin Panel", desc: "Grant or revoke registrar roles & view audit trail" },
 ];
 
 const STATS = [
@@ -52,6 +54,7 @@ const HIGHLIGHTS = [
 
 export default function HomePage() {
   const router = useRouter();
+  const { t } = useLanguage();
   const [searchQuery, setSearchQuery] = useState("");
   const [parcels, setParcels] = useState<Parcel[]>([]);
   const [parcelsLoading, setParcelsLoading] = useState(true);
@@ -81,25 +84,24 @@ export default function HomePage() {
             <div className="grid lg:grid-cols-2 gap-10 items-center">
               <div>
                 <p className="text-gov-saffron text-sm font-semibold uppercase tracking-wide mb-2">
-                  BhuRaksha
+                  {t.eyebrow}
                 </p>
                 <h2 className="text-3xl md:text-4xl font-bold leading-tight mb-4">
-                  One Nation, One Land Ledger
+                  {t.heroTitle}
                 </h2>
                 <p className="font-hindi text-white/80 text-lg mb-2">
                   एक राष्ट्र, एक भूमि खाता
                 </p>
                 <p className="text-white/80 text-sm md:text-base leading-relaxed max-w-lg">
-                  BhuRaksha is a blockchain land registry where every transfer is cryptographically
-                  signed by all parties, permanently recorded on-chain, and instantly verifiable by any citizen.
+                  {t.heroSub}
                 </p>
 
                 <div className="mt-6 flex flex-wrap gap-3">
                   <Link href="/verify" className="gov-btn-secondary text-sm">
-                    Verify a Parcel
+                    {t.verifyBtn}
                   </Link>
                   <Link href="/dashboard" className="gov-btn bg-transparent border border-white/30 text-white hover:bg-white/10 text-sm">
-                    Registrar Dashboard
+                    {t.dashboardBtn}
                   </Link>
                 </div>
               </div>
@@ -107,10 +109,10 @@ export default function HomePage() {
               <div className="gov-card-elevated p-6 md:p-8 text-gov-text">
                 <div className="flex items-center gap-2 mb-1">
                   <Shield className="w-5 h-5 text-gov-blue" />
-                  <h3 className="font-bold text-gov-navy text-lg">Public Verification</h3>
+                  <h3 className="font-bold text-gov-navy text-lg">{t.publicVerifyTitle}</h3>
                 </div>
                 <p className="text-gov-muted text-sm mb-5">
-                  Search by survey number or district — no login required
+                  {t.publicVerifySub}
                 </p>
                 <label className="metric-label" htmlFor="hero-search">Survey Number or District</label>
                 <input
@@ -127,7 +129,7 @@ export default function HomePage() {
                   disabled={!searchQuery.trim()}
                   className="gov-btn-primary w-full mt-5 disabled:opacity-40"
                 >
-                  Search Registry
+                  {t.searchBtn}
                 </button>
               </div>
             </div>
@@ -159,9 +161,9 @@ export default function HomePage() {
 
         <section className="py-10 px-4 md:px-8 bg-white border-b border-gov-border">
           <div className="max-w-7xl mx-auto">
-            <h2 className="gov-section-title mb-2">How BhuRaksha Protects Every Property</h2>
+            <h2 className="gov-section-title mb-2">{t.howTitle}</h2>
             <p className="text-gov-muted mb-6 pl-5 text-sm">
-              A clear, three-step safeguard from registration to instant citizen verification
+              {t.howSub}
             </p>
             <div className="grid md:grid-cols-3 gap-5">
               {[
@@ -194,8 +196,8 @@ export default function HomePage() {
         <section className="py-12 px-4 md:px-8">
           <div className="max-w-7xl mx-auto">
             <FadeIn>
-              <h2 className="gov-section-title mb-2">Citizen Portal</h2>
-              <p className="text-gov-muted mb-8 pl-5">Services for property owners and buyers</p>
+              <h2 className="gov-section-title mb-2">{t.citizenPortal}</h2>
+              <p className="text-gov-muted mb-8 pl-5">{t.citizenSub}</p>
             </FadeIn>
 
             <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -236,8 +238,8 @@ export default function HomePage() {
         <section className="py-12 px-4 md:px-8">
           <div className="max-w-7xl mx-auto">
             <FadeIn>
-              <h2 className="gov-section-title mb-2">Registered Parcels</h2>
-              <p className="text-gov-muted mb-8 pl-5">Live satellite-mapped records from the on-chain registry</p>
+              <h2 className="gov-section-title mb-2">{t.registeredParcels}</h2>
+              <p className="text-gov-muted mb-8 pl-5">{t.registeredSub}</p>
             </FadeIn>
 
             {parcelsLoading && (

@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import crypto from "crypto";
 import { ok, fail } from "@/lib/api-utils";
 import { prisma } from "@/lib/db";
-import { ensureSeeded, findParcelIdByUlpin, mergeParcelWithMeta, resetDatabase } from "@/lib/seed";
+import { ensureSeeded, findParcelIdByUlpin, getParcelLienMap, mergeParcelWithMeta, resetDatabase } from "@/lib/seed";
 import * as sim from "@/lib/simulator";
 import { getHistory, getParcel, listTransfers } from "@/lib/chain";
 import { buildAiReport, getFraudAlerts, scanParcel, scanTransfer } from "@/lib/fraud";
@@ -12,9 +12,10 @@ import { saveDocument } from "@/lib/storage";
 import type { AiReport, Parcel, ParcelStatus } from "@/lib/types";
 
 async function listAllParcels(filters: { q?: string; owner?: string; district?: string }): Promise<Parcel[]> {
-  const [metas, simParcels] = await Promise.all([
+  const [metas, simParcels, lienMap] = await Promise.all([
     prisma.parcelMeta.findMany(),
     prisma.simParcel.findMany(),
+    getParcelLienMap(),
   ]);
   const metaMap = new Map(metas.map((m) => [m.id, m]));
   const simMap = new Map(simParcels.map((sp) => [sp.id, sp]));
@@ -40,6 +41,7 @@ async function listAllParcels(filters: { q?: string; owner?: string; district?: 
       status: (chain?.status ?? "Active") as ParcelStatus,
       owner: chain?.ownerWallet ?? meta?.ownerWallet ?? "",
       ulpin: meta?.ulpin ?? undefined,
+      lien: lienMap.get(id),
     };
     if (owner && merged.owner.toLowerCase() !== owner) continue;
     if (district && !merged.district.toLowerCase().includes(district)) continue;
@@ -77,6 +79,8 @@ export async function GET(req: NextRequest) {
         }
         const parcel = await mergeParcelWithMeta(parcelId);
         if (!parcel) return fail("Parcel not found", 404);
+        const lienMap = await getParcelLienMap();
+        const parcelWithLien = { ...parcel, lien: lienMap.get(parcelId) };
         const meta = await prisma.parcelMeta.findUnique({ where: { id: parcelId } });
         const history = await getHistory(parcelId);
         let document: { url: string; sha256: string; aiReport: AiReport | null } | null = null;
@@ -91,7 +95,7 @@ export async function GET(req: NextRequest) {
           }
         }
         return ok({
-          parcel,
+          parcel: parcelWithLien,
           meta: meta
             ? {
                 id: meta.id,
@@ -241,6 +245,14 @@ export async function POST(req: NextRequest) {
         switch (action) {
           case "initiate": {
             const { seller, parcelId, buyer, newDocumentHash, docUrl } = body;
+            const lienMap = await getParcelLienMap();
+            const lien = lienMap.get(Number(parcelId));
+            if (lien?.active) {
+              return fail(
+                `Parcel #${parcelId} is frozen by Bank LienLock (${lien.bank} · ${lien.amount}). Bank NOC release required before transfer.`,
+                400
+              );
+            }
             const result = await sim.simInitiateTransfer(seller, parcelId, buyer, newDocumentHash);
             if (docUrl && newDocumentHash) {
               const existingDoc = await prisma.document.findFirst({
@@ -370,7 +382,8 @@ export async function POST(req: NextRequest) {
               });
             }
             await logAudit(owner, "PARCEL_REGISTER", result.parcelId.toString());
-            return ok(result);
+            const overlapAlerts = await scanParcel(result.parcelId);
+            return ok({ ...result, alerts: overlapAlerts });
           }
           default:
             return fail(`Unknown chain action: ${action}`);
@@ -419,6 +432,57 @@ export async function POST(req: NextRequest) {
           resolved: alert.resolved,
           createdAt: alert.createdAt instanceof Date ? alert.createdAt.toISOString() : String(alert.createdAt),
         });
+      }
+
+      case "simulateEncroachment": {
+        const parcelId = Number(body.parcelId || 1);
+        const existing = await prisma.fraudAlert.findFirst({
+          where: { parcelId, type: "BOUNDARY_OVERLAP", resolved: false },
+        });
+        if (existing) {
+          return ok({
+            id: existing.id,
+            parcelId: existing.parcelId,
+            type: existing.type,
+            severity: existing.severity,
+            detail: existing.detail,
+            resolved: existing.resolved,
+            createdAt: existing.createdAt instanceof Date ? existing.createdAt.toISOString() : String(existing.createdAt),
+          });
+        }
+        const alert = await prisma.fraudAlert.create({
+          data: {
+            parcelId,
+            type: "BOUNDARY_OVERLAP",
+            severity: "HIGH",
+            detail: `Satellite GIS boundary encroachment detected (~42m overlap) on Parcel #${parcelId}`,
+          },
+        });
+        await logAudit("GIS_ENGINE", "BOUNDARY_OVERLAP_DETECTED", String(parcelId));
+        return ok({
+          id: alert.id,
+          parcelId: alert.parcelId,
+          type: alert.type,
+          severity: alert.severity,
+          detail: alert.detail,
+          resolved: alert.resolved,
+          createdAt: alert.createdAt instanceof Date ? alert.createdAt.toISOString() : String(alert.createdAt),
+        });
+      }
+
+      case "setLien": {
+        const parcelId = Number(body.parcelId);
+        if (!parcelId) return fail("parcelId is required");
+        const active = Boolean(body.active);
+        const bank = String(body.bank || "State Bank of India").trim();
+        const amount = String(body.amount || "₹12,00,000").trim();
+        await logAudit(
+          bank,
+          active ? "LIEN_LOCK" : "LIEN_RELEASE",
+          String(parcelId),
+          JSON.stringify({ bank, amount, active })
+        );
+        return ok({ parcelId, active, bank, amount });
       }
 
       case "resolveFraud": {

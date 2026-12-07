@@ -5,7 +5,7 @@ import { StatusBadge } from "./StatusBadge";
 import { ParcelSatellitePreview } from "./ParcelSatellitePreview";
 import { shortenAddress } from "@/lib/wallet";
 import { formatULPIN } from "@/lib/utils";
-import { MapPin, Ruler, User } from "lucide-react";
+import { MapPin, Ruler, User, Lock } from "lucide-react";
 
 function statusForParcel(status: ParcelStatus): "verified" | "pending" {
   return status === "InTransfer" ? "pending" : "verified";
@@ -22,7 +22,9 @@ export function ParcelCard({ parcel, className }: { parcel: Parcel; className?: 
       <ParcelSatellitePreview
         geo={parcel.geo}
         surveyNumber={parcel.surveyNumber}
+        area={parcel.area}
         status={parcel.status}
+        lienActive={Boolean(parcel.lien?.active)}
       />
 
       <div className="p-5">
@@ -49,6 +51,14 @@ export function ParcelCard({ parcel, className }: { parcel: Parcel; className?: 
             <User className="w-4 h-4 text-gov-blue shrink-0" />
             <span>{shortenAddress(parcel.owner)}</span>
           </div>
+          {parcel.lien?.active && (
+            <div className="flex items-center gap-1.5 text-xs text-orange-700 font-semibold bg-orange-50 border border-orange-200 rounded px-2 py-1">
+              <Lock className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                LienLock: {parcel.lien.bank} ({parcel.lien.amount})
+              </span>
+            </div>
+          )}
         </div>
 
         <div className="flex gap-2 flex-wrap pt-3 border-t border-gov-border items-center">
@@ -57,7 +67,7 @@ export function ParcelCard({ parcel, className }: { parcel: Parcel; className?: 
             href={`/verify/${parcel.id}`}
             className="text-xs font-semibold text-gov-blue hover:underline ml-auto"
           >
-            Verify & Satellite →
+            Verify &amp; Satellite →
           </Link>
         </div>
       </div>

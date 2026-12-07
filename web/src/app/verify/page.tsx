@@ -3,7 +3,8 @@
 import { useState, useEffect, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { motion, AnimatePresence } from "framer-motion";
-import { Download, Share2, Printer, QrCode as QrCodeIcon, ShieldX, FileCheck2 } from "lucide-react";
+import { Download, Share2, Printer, QrCode as QrCodeIcon, ShieldX, FileCheck2, Volume2 } from "lucide-react";
+import { useLanguage, speakVerificationSummary } from "@/lib/i18n";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
@@ -24,6 +25,7 @@ import { ParcelSatellitePreview } from "@/components/ParcelSatellitePreview";
 
 function VerifyContent() {
   const searchParams = useSearchParams();
+  const { lang, t } = useLanguage();
   const [segments, setSegments] = useState(["", "", "", ""]);
   const [parcel, setParcel] = useState<Parcel | null>(null);
   const [error, setError] = useState("");
@@ -282,8 +284,11 @@ function VerifyContent() {
                   <ParcelSatellitePreview
                     geo={parcelGeo}
                     surveyNumber={parcel.surveyNo}
+                    area={Math.round(parcel.areaSqM * 10.764)}
                     status={parcel.status === "pending_transfer" ? "InTransfer" : "Active"}
-                    heightClass="h-44"
+                    lienActive={parcel.hasLien}
+                    heightClass="h-52"
+                    interactive={true}
                   />
                 </div>
 
@@ -341,6 +346,20 @@ function VerifyContent() {
                     className="gov-btn-outline flex items-center gap-2 text-sm"
                   >
                     <Printer className="w-4 h-4" /> Print
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      speakVerificationSummary(
+                        `TrustSeal active for ${parcel.district}, Survey ${parcel.surveyNo}. Owner ${parcel.owners.map((o) => o.name).join(" and ")}. ${
+                          parcel.hasLien ? "Note: active bank lien." : "No active liens or disputes."
+                        }`,
+                        lang
+                      )
+                    }
+                    className="gov-btn-outline flex items-center gap-2 text-sm"
+                  >
+                    <Volume2 className="w-4 h-4" /> {t.listenBtn}
                   </button>
                 </div>
 

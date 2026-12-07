@@ -78,6 +78,15 @@ export async function buildAiReport(
   return { hashMatch, sha256, ...forensic };
 }
 
+function approxDistanceMeters(geoA: string, geoB: string): number {
+  const [lat1, lng1] = geoA.split(",").map(Number);
+  const [lat2, lng2] = geoB.split(",").map(Number);
+  if (![lat1, lng1, lat2, lng2].every(Number.isFinite)) return Infinity;
+  const dLat = (lat2 - lat1) * 111_320;
+  const dLng = (lng2 - lng1) * 111_320 * Math.cos(((lat1 + lat2) / 2) * (Math.PI / 180));
+  return Math.hypot(dLat, dLng);
+}
+
 export async function scanParcel(parcelId: number): Promise<FraudAlert[]> {
   const alerts: FraudAlert[] = [];
   const parcel = await getParcel(parcelId);
@@ -100,6 +109,30 @@ export async function scanParcel(parcelId: number): Promise<FraudAlert[]> {
       alerts.push(formatAlert(alert));
     }
   }
+
+  const allParcels = await prisma.simParcel.findMany();
+  for (const other of allParcels) {
+    if (other.id === parcelId) continue;
+    const dist = approxDistanceMeters(parcel.geo, other.geo);
+    if (dist < 150) {
+      const existingOverlap = await prisma.fraudAlert.findFirst({
+        where: { parcelId, type: "BOUNDARY_OVERLAP", resolved: false },
+      });
+      if (!existingOverlap) {
+        const alert = await prisma.fraudAlert.create({
+          data: {
+            parcelId,
+            type: "BOUNDARY_OVERLAP",
+            severity: "HIGH",
+            detail: `GIS spatial overlap detected (${Math.round(dist)}m) between Parcel #${parcelId} and Parcel #${other.id} (${other.surveyNumber})`,
+          },
+        });
+        alerts.push(formatAlert(alert));
+      }
+      break;
+    }
+  }
+
   return alerts;
 }
 

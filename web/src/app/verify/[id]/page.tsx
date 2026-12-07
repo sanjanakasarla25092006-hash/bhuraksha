@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { Download, ShieldCheck } from "lucide-react";
+import { Download, ShieldCheck, Volume2, Lock } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
@@ -12,12 +12,14 @@ import { QrCode } from "@/components/QrCode";
 import { DocumentIntegrityReport } from "@/components/DocumentIntegrityReport";
 import { ParcelSatellitePreview } from "@/components/ParcelSatellitePreview";
 import { bhumiApi } from "@/lib/api-client";
+import { useLanguage, speakVerificationSummary } from "@/lib/i18n";
 import type { Parcel, TimelineEvent, AiReport } from "@/lib/types";
 import { shortenAddress } from "@/lib/wallet";
 
 export default function VerifyByIdPage() {
   const params = useParams();
   const id = params.id as string;
+  const { lang, t } = useLanguage();
   const [parcel, setParcel] = useState<Parcel | null>(null);
   const [history, setHistory] = useState<TimelineEvent[]>([]);
   const [aiReport, setAiReport] = useState<AiReport | null>(null);
@@ -65,8 +67,11 @@ export default function VerifyByIdPage() {
                 <ParcelSatellitePreview
                   geo={parcel.geo}
                   surveyNumber={parcel.surveyNumber}
+                  area={parcel.area}
                   status={parcel.status}
-                  heightClass="h-56"
+                  lienActive={Boolean(parcel.lien?.active)}
+                  heightClass="h-64"
+                  interactive={true}
                 />
                 <div className="p-6 md:p-8">
                 <div className="flex flex-col md:flex-row justify-between gap-6">
@@ -85,8 +90,14 @@ export default function VerifyByIdPage() {
                       <span className="font-mono font-semibold">{shortenAddress(parcel.owner)}</span>
                     </p>
                     <p className="mt-2 text-sm">
-                      Status: <strong>{parcel.status}</strong> · Area: {parcel.area} sq.ft
+                      Status: <strong>{parcel.status}</strong> · Area: {parcel.area.toLocaleString()} sq.ft
                     </p>
+                    {parcel.lien?.active && (
+                      <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-orange-800 bg-orange-50 border border-orange-200 rounded px-2.5 py-1">
+                        <Lock className="w-3.5 h-3.5" />
+                        Bank LienLock: {parcel.lien.bank} ({parcel.lien.amount})
+                      </p>
+                    )}
                   </div>
                   <div className="text-center">
                     <QrCode value={verifyUrl} />
@@ -101,6 +112,20 @@ export default function VerifyByIdPage() {
                   <Link href={`/portal/transfer?parcelId=${parcel.id}`} className="gov-btn-secondary text-sm">
                     Initiate Transfer
                   </Link>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      speakVerificationSummary(
+                        `Verified on BhuRaksha. Parcel ${parcel.id}, Survey ${parcel.surveyNumber} in ${parcel.district}. Area ${parcel.area} square feet. Status ${parcel.status}. ${
+                          parcel.lien?.active ? `Locked under bank mortgage by ${parcel.lien.bank}.` : "Clear title, no active bank lien."
+                        }`,
+                        lang
+                      )
+                    }
+                    className="gov-btn-outline flex items-center gap-2 text-sm"
+                  >
+                    <Volume2 className="w-4 h-4" /> {t.listenBtn}
+                  </button>
                 </div>
                 </div>
               </div>

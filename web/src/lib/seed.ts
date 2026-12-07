@@ -131,6 +131,20 @@ export async function seedDatabase(): Promise<void> {
     create: { wallet: DEMO_WALLETS.buyer.toLowerCase(), name: "Priya Sharma (Buyer)", role: "CITIZEN" },
     update: {},
   });
+
+  const existingLien = await prisma.auditLog.findFirst({
+    where: { target: "3", action: "LIEN_LOCK" },
+  });
+  if (!existingLien) {
+    await prisma.auditLog.create({
+      data: {
+        actor: "State Bank of India",
+        action: "LIEN_LOCK",
+        target: "3",
+        meta: JSON.stringify({ bank: "State Bank of India", amount: "₹12,00,000", active: true }),
+      },
+    });
+  }
 }
 
 export async function findParcelIdByUlpin(ulpin: string): Promise<number | null> {
@@ -178,7 +192,34 @@ export async function resetDatabase(): Promise<void> {
   await prisma.chainEvent.deleteMany();
   await prisma.simParcel.deleteMany();
   await prisma.parcelMeta.deleteMany();
+  await prisma.auditLog.deleteMany({ where: { action: "LIEN_LOCK" } });
+  await prisma.auditLog.deleteMany({ where: { action: "LIEN_RELEASE" } });
   seeded = false;
   await seedDatabase();
   seeded = true;
+}
+
+export async function getParcelLienMap(): Promise<
+  Map<number, { active: boolean; bank: string; amount: string }>
+> {
+  const logs = await prisma.auditLog.findMany({
+    orderBy: { createdAt: "asc" },
+  });
+  const map = new Map<number, { active: boolean; bank: string; amount: string }>();
+  for (const log of logs) {
+    if (log.action !== "LIEN_LOCK" && log.action !== "LIEN_RELEASE") continue;
+    const pid = Number(log.target);
+    if (!Number.isFinite(pid)) continue;
+    try {
+      const parsed = log.meta ? JSON.parse(log.meta) : {};
+      map.set(pid, {
+        active: log.action === "LIEN_LOCK",
+        bank: parsed.bank || "Partner Bank",
+        amount: parsed.amount || "₹0",
+      });
+    } catch {
+      map.set(pid, { active: log.action === "LIEN_LOCK", bank: "Partner Bank", amount: "₹0" });
+    }
+  }
+  return map;
 }

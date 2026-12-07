@@ -41,6 +41,16 @@ export default function DashboardPage() {
     }
   };
 
+  const handleSimulateEncroachment = async () => {
+    setBusyAction("encroachment");
+    try {
+      await bhumiApi.simulateEncroachment(1);
+      setRefreshKey((k) => k + 1);
+    } finally {
+      setBusyAction("");
+    }
+  };
+
   const handleScanAll = async () => {
     setBusyAction("scan");
     try {
@@ -88,6 +98,15 @@ export default function DashboardPage() {
               >
                 <Flame className="w-3.5 h-3.5" />
                 {busyAction === "doubleSale" ? "Simulating…" : "Simulate Double-Sale"}
+              </button>
+              <button
+                type="button"
+                onClick={handleSimulateEncroachment}
+                disabled={!!busyAction}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-orange-600 hover:bg-orange-700 text-white font-mono text-xs transition-colors disabled:opacity-40"
+              >
+                <Radar className="w-3.5 h-3.5" />
+                {busyAction === "encroachment" ? "Detecting…" : "Simulate Encroachment"}
               </button>
               <button
                 type="button"
