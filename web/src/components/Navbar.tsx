@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Menu, X, ChevronDown } from "lucide-react";
 import { GovEmblem } from "@/components/GovEmblem";
 import { WalletButton } from "@/components/WalletButton";
@@ -13,7 +13,33 @@ export function Navbar() {
   const pathname = usePathname();
   const [open, setOpen] = useState(false);
   const [portalsOpen, setPortalsOpen] = useState(false);
+  const portalsRef = useRef<HTMLDivElement>(null);
   const { lang, setLang, t } = useLanguage();
+
+  useEffect(() => {
+    setPortalsOpen(false);
+    setOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!portalsOpen) return;
+    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
+      if (portalsRef.current && !portalsRef.current.contains(e.target as Node)) {
+        setPortalsOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setPortalsOpen(false);
+    };
+    document.addEventListener("mousedown", handlePointerDown);
+    document.addEventListener("touchstart", handlePointerDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handlePointerDown);
+      document.removeEventListener("touchstart", handlePointerDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [portalsOpen]);
 
   const PUBLIC_LINKS = [
     { href: "/", label: t.navHome },
@@ -143,18 +169,27 @@ export function Navbar() {
               </Link>
             ))}
 
-            <div className="relative">
+            <div className="relative" ref={portalsRef}>
               <button
-                onClick={() => setPortalsOpen(!portalsOpen)}
+                type="button"
+                aria-expanded={portalsOpen}
+                aria-haspopup="menu"
+                onClick={() => setPortalsOpen((prev) => !prev)}
                 className={cn(
                   "gov-nav-link flex items-center gap-1",
                   portalActive && "gov-nav-link-active"
                 )}
               >
-                {t.navPortals} <ChevronDown className="w-4 h-4" />
+                {t.navPortals}{" "}
+                <ChevronDown
+                  className={cn("w-4 h-4 transition-transform duration-200", portalsOpen && "rotate-180")}
+                />
               </button>
               {portalsOpen && (
-                <div className="absolute top-full left-0 mt-0 bg-white border border-gov-border rounded-card shadow-lg py-2 min-w-[220px] z-50">
+                <div
+                  role="menu"
+                  className="absolute top-full left-0 mt-0 bg-white border border-gov-border rounded-card shadow-lg py-2 min-w-[230px] max-h-[75vh] overflow-y-auto z-50"
+                >
                   {PORTAL_GROUPS.map((group) => (
                     <div key={group.label}>
                       <p className="px-4 py-1.5 text-[10px] font-semibold uppercase tracking-wide text-gov-muted">
