@@ -7,10 +7,11 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
 import { DocumentIntegrityReport } from "@/components/DocumentIntegrityReport";
+import { CoHeirConsentCard } from "@/components/CoHeirConsentCard";
 import { bhumiApi } from "@/lib/api-client";
 import { DEMO_WALLETS } from "@/lib/demo-constants";
 import { useLanguage } from "@/lib/i18n";
-import type { TransferRequest, AiReport } from "@/lib/types";
+import type { TransferRequest, AiReport, Parcel } from "@/lib/types";
 import { shortenAddress } from "@/lib/wallet";
 
 const STATUS_BADGE: Record<string, string> = {
@@ -23,12 +24,21 @@ const STATUS_BADGE: Record<string, string> = {
 export default function DashboardTransfersPage() {
   const { t } = useLanguage();
   const [transfers, setTransfers] = useState<TransferRequest[]>([]);
+  const [parcelsMap, setParcelsMap] = useState<Record<number, Parcel>>({});
   const [reports, setReports] = useState<Record<number, AiReport>>({});
   const [finalizedHashes, setFinalizedHashes] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState<number | null>(null);
 
   const load = () => {
     bhumiApi.getTransfers(DEMO_WALLETS.registrar, "REGISTRAR").then(setTransfers).catch(() => {});
+    bhumiApi
+      .getParcels()
+      .then((list) => {
+        const map: Record<number, Parcel> = {};
+        for (const p of list) map[p.id] = p;
+        setParcelsMap(map);
+      })
+      .catch(() => {});
   };
 
   useEffect(() => {
@@ -150,6 +160,27 @@ export default function DashboardTransfersPage() {
                   </Link>
                 </p>
               )}
+
+              {parcelsMap[tItem.parcelId]?.escrow?.active && (
+                <div className="mt-3 p-2.5 rounded bg-gov-blue-light border border-gov-blue/25 text-xs text-gov-navy">
+                  <strong>Smart Escrow Locked:</strong> Declared Sale Price ₹
+                  {parcelsMap[tItem.parcelId].escrow!.declaredPrice.toLocaleString("en-IN")} · Stamp
+                  Duty ₹{parcelsMap[tItem.parcelId].escrow!.stampDuty.toLocaleString("en-IN")} (Auto-settles on finalization)
+                </div>
+              )}
+
+              {tItem.status !== "Completed" &&
+                parcelsMap[tItem.parcelId]?.heirs &&
+                parcelsMap[tItem.parcelId].heirs!.length > 1 && (
+                  <div className="mt-4">
+                    <CoHeirConsentCard
+                      parcelId={tItem.parcelId}
+                      heirs={parcelsMap[tItem.parcelId].heirs!}
+                      onSigned={load}
+                      compact={true}
+                    />
+                  </div>
+                )}
 
               {reports[tItem.id] && (
                 <div className="mt-4">

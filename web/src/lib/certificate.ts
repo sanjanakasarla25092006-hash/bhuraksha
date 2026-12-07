@@ -2,7 +2,7 @@ import QRCode from "qrcode";
 import { getHistory } from "./chain";
 import { DEMO_PARCELS } from "./data";
 import { prisma } from "./db";
-import { getParcelLienMap, mergeParcelWithMeta } from "./seed";
+import { buildHeirsForParcel, getParcelSecurityState, mergeParcelWithMeta } from "./seed";
 import { formatULPIN } from "./utils";
 
 function esc(value: string): string {
@@ -33,9 +33,9 @@ export async function generateCertificateHtml(
   const parcel = await mergeParcelWithMeta(parcelId);
   if (!parcel) return null;
 
-  const [history, lienMap, users, latestCompleted, latestAny] = await Promise.all([
+  const [history, sec, users, latestCompleted, latestAny] = await Promise.all([
     getHistory(parcelId),
-    getParcelLienMap(),
+    getParcelSecurityState(),
     prisma.user.findMany(),
     prisma.transferMeta.findFirst({
       where: { parcelId, status: "Completed" },
@@ -73,10 +73,28 @@ export async function generateCertificateHtml(
     ? "YES — Currently Under Active Farming / Agricultural Cultivation"
     : "NO — Non-Agricultural / Urban Residential Plot (Not Under Farming)";
 
-  const lien = lienMap.get(parcelId);
+  const lien = sec.lienMap.get(parcelId);
+  const freeze = sec.freezeMap.get(parcelId);
+  const courtStay = sec.courtStayMap.get(parcelId);
+  const escrow = sec.escrowMap.get(parcelId);
+  const heirs = buildHeirsForParcel(parcelId, sec.heirSignedMap);
+  const signedHeirsCount = heirs.filter((h) => h.signed).length;
+  const heirStatus =
+    heirs.length > 1
+      ? `${signedHeirsCount}/${heirs.length} Co-Heirs Signed (${heirs
+          .map((h) => `${h.name}: ${h.signed ? "✓" : "Pending"}`)
+          .join(", ")})`
+      : "Sole Ownership (1/1 Verified)";
+
   const lienStatus = lien?.active
     ? `ENCUMBERED — Active Bank LienLock (${lien.bank} · ${lien.amount})`
     : "CLEAR TITLE — No Active Bank Mortgage or Lien";
+  const freezeStatus = freeze?.active
+    ? `OWNER FROZEN — Panic Lock Active (${freeze.phone})`
+    : "UNLOCKED — Owner Panic Freeze Not Active";
+  const courtStatus = courtStay?.active
+    ? `STAY ORDER ACTIVE — ${courtStay.courtName} (${courtStay.caseNumber})`
+    : "NONE — No Active Court Stay or Litigation Order";
 
   const verifyUrl = `${origin}/verify/${parcelId}`;
   const qrDataUrl = await QRCode.toDataURL(verifyUrl, { width: 160, margin: 1 });
@@ -198,6 +216,13 @@ export async function generateCertificateHtml(
         <tr><td class="k">Land Classification</td><td><strong>${esc(landUseLabel)}</strong></td></tr>
         <tr><td class="k">Current Farming / Cultivation Status</td><td><strong>${esc(farmingStatus)}</strong></td></tr>
         <tr><td class="k">Bank Mortgage / Lien Status</td><td><strong style="color:${lien?.active ? "#c2410c" : "#15803d"};">${esc(lienStatus)}</strong></td></tr>
+        <tr><td class="k">Owner LandFreeze &amp; Court Stay</td><td><strong style="color:${freeze?.active || courtStay?.active ? "#b91c1c" : "#15803d"};">${esc(freezeStatus)}</strong><br/><span style="font-size:12px;color:#334155;">Court Litigation: ${esc(courtStatus)}</span></td></tr>
+        <tr><td class="k">Family Co-Heir Consent (VanshPariksha)</td><td><strong>${esc(heirStatus)}</strong></td></tr>
+        ${
+          escrow
+            ? `<tr><td class="k">Smart Escrow &amp; Valuation</td><td>Declared Price: <strong>₹${escrow.declaredPrice.toLocaleString("en-IN")}</strong> (Govt Circle Rate Est.: ₹${escrow.circleRateTotal.toLocaleString("en-IN")}) · Stamp Duty: ₹${escrow.stampDuty.toLocaleString("en-IN")} · Reg. Fee: ₹${escrow.registrationFee.toLocaleString("en-IN")} · <strong>${escrow.active ? "LOCKED IN SMART ESCROW" : "SETTLED"}</strong></td></tr>`
+            : ""
+        }
         <tr><td class="k">Registry Status</td><td>${esc(parcel.status)} · Transfer Record: ${transfer ? `#${transfer.id} (${esc(transfer.status)})` : "Original Registration"}</td></tr>
       </table>
 

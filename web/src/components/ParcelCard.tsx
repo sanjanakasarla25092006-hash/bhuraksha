@@ -8,7 +8,7 @@ import { ParcelSatellitePreview } from "./ParcelSatellitePreview";
 import { shortenAddress } from "@/lib/wallet";
 import { formatULPIN } from "@/lib/utils";
 import { useLanguage } from "@/lib/i18n";
-import { MapPin, Ruler, User, Lock } from "lucide-react";
+import { MapPin, Ruler, User, Lock, ShieldAlert, Gavel, Users } from "lucide-react";
 
 function statusForParcel(status: ParcelStatus): "verified" | "pending" {
   return status === "InTransfer" ? "pending" : "verified";
@@ -32,6 +32,8 @@ export function ParcelCard({ parcel, className }: { parcel: Parcel; className?: 
             area={parcel.area}
             status={parcel.status}
             lienActive={Boolean(parcel.lien?.active)}
+            freezeActive={Boolean(parcel.ownerFreeze?.active)}
+            courtStayActive={Boolean(parcel.courtStay?.active)}
           />
         </div>
       </div>
@@ -67,6 +69,27 @@ export function ParcelCard({ parcel, className }: { parcel: Parcel; className?: 
               <Lock className="w-3.5 h-3.5 shrink-0" />
               <span>
                 {t.linkBankLien}: {parcel.lien.bank} ({parcel.lien.amount})
+              </span>
+            </div>
+          )}
+          {parcel.ownerFreeze?.active && (
+            <div className="flex items-center gap-1.5 text-xs text-blue-700 font-semibold bg-blue-50 border border-blue-200 rounded px-2 py-1">
+              <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+              <span>Owner LandFreeze Active</span>
+            </div>
+          )}
+          {parcel.courtStay?.active && (
+            <div className="flex items-center gap-1.5 text-xs text-red-700 font-semibold bg-red-50 border border-red-200 rounded px-2 py-1">
+              <Gavel className="w-3.5 h-3.5 shrink-0" />
+              <span>Court Stay: {parcel.courtStay.caseNumber}</span>
+            </div>
+          )}
+          {parcel.heirs && parcel.heirs.length > 1 && (
+            <div className="flex items-center gap-1.5 text-xs text-slate-700 font-medium bg-slate-100 rounded px-2 py-1">
+              <Users className="w-3.5 h-3.5 shrink-0 text-gov-blue" />
+              <span>
+                Co-Heir Shield: {parcel.heirs.filter((h) => h.signed).length}/{parcel.heirs.length}{" "}
+                Signed
               </span>
             </div>
           )}

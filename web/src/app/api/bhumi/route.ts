@@ -2,7 +2,16 @@ import { NextRequest } from "next/server";
 import crypto from "crypto";
 import { ok, fail } from "@/lib/api-utils";
 import { prisma } from "@/lib/db";
-import { ensureSeeded, findParcelIdByUlpin, getParcelLienMap, mergeParcelWithMeta, resetDatabase } from "@/lib/seed";
+import {
+  buildHeirsForParcel,
+  dispatchOwnerAlert,
+  ensureSeeded,
+  findParcelIdByUlpin,
+  getOwnerAlerts,
+  getParcelSecurityState,
+  mergeParcelWithMeta,
+  resetDatabase,
+} from "@/lib/seed";
 import * as sim from "@/lib/simulator";
 import { getHistory, getParcel, listTransfers } from "@/lib/chain";
 import { buildAiReport, getFraudAlerts, scanParcel, scanTransfer } from "@/lib/fraud";
@@ -13,10 +22,10 @@ import { generateCertificateHtml } from "@/lib/certificate";
 import type { AiReport, Parcel, ParcelStatus } from "@/lib/types";
 
 async function listAllParcels(filters: { q?: string; owner?: string; district?: string }): Promise<Parcel[]> {
-  const [metas, simParcels, lienMap] = await Promise.all([
+  const [metas, simParcels, sec] = await Promise.all([
     prisma.parcelMeta.findMany(),
     prisma.simParcel.findMany(),
-    getParcelLienMap(),
+    getParcelSecurityState(),
   ]);
   const metaMap = new Map(metas.map((m) => [m.id, m]));
   const simMap = new Map(simParcels.map((sp) => [sp.id, sp]));
@@ -42,7 +51,11 @@ async function listAllParcels(filters: { q?: string; owner?: string; district?: 
       status: (chain?.status ?? "Active") as ParcelStatus,
       owner: chain?.ownerWallet ?? meta?.ownerWallet ?? "",
       ulpin: meta?.ulpin ?? undefined,
-      lien: lienMap.get(id),
+      lien: sec.lienMap.get(id),
+      ownerFreeze: sec.freezeMap.get(id),
+      courtStay: sec.courtStayMap.get(id),
+      heirs: buildHeirsForParcel(id, sec.heirSignedMap),
+      escrow: sec.escrowMap.get(id),
     };
     if (owner && merged.owner.toLowerCase() !== owner) continue;
     if (district && !merged.district.toLowerCase().includes(district)) continue;
@@ -80,8 +93,17 @@ export async function GET(req: NextRequest) {
         }
         const parcel = await mergeParcelWithMeta(parcelId);
         if (!parcel) return fail("Parcel not found", 404);
-        const lienMap = await getParcelLienMap();
-        const parcelWithLien = { ...parcel, lien: lienMap.get(parcelId) };
+        const sec = await getParcelSecurityState();
+        const parcelWithSecurity: Parcel = {
+          ...parcel,
+          ulpin: parcel.ulpin ?? undefined,
+          status: parcel.status as ParcelStatus,
+          lien: sec.lienMap.get(parcelId),
+          ownerFreeze: sec.freezeMap.get(parcelId),
+          courtStay: sec.courtStayMap.get(parcelId),
+          heirs: buildHeirsForParcel(parcelId, sec.heirSignedMap),
+          escrow: sec.escrowMap.get(parcelId),
+        };
         const meta = await prisma.parcelMeta.findUnique({ where: { id: parcelId } });
         const history = await getHistory(parcelId);
         let document: { url: string; sha256: string; aiReport: AiReport | null } | null = null;
@@ -96,7 +118,7 @@ export async function GET(req: NextRequest) {
           }
         }
         return ok({
-          parcel: parcelWithLien,
+          parcel: parcelWithSecurity,
           meta: meta
             ? {
                 id: meta.id,
@@ -124,6 +146,11 @@ export async function GET(req: NextRequest) {
       case "fraud": {
         const resolved = searchParams.get("resolved") === "true";
         const alerts = await getFraudAlerts(resolved);
+        return ok(alerts);
+      }
+      case "alerts": {
+        const pidParam = searchParams.get("parcelId");
+        const alerts = await getOwnerAlerts(pidParam ? Number(pidParam) : undefined);
         return ok(alerts);
       }
       case "chainMode": {
@@ -230,6 +257,13 @@ export async function POST(req: NextRequest) {
           onChainHash = parcel?.documentHash ?? null;
         }
         const report = await buildAiReport(sha256Value, onChainHash);
+        if (docParcelId) {
+          await dispatchOwnerAlert(
+            docParcelId,
+            `Document AI scan run on Parcel #${docParcelId}: verdict ${report.verdict} (Risk ${report.riskScore}/100).`,
+            report.verdict === "LIKELY_GENUINE" ? "INFO" : "ALERT"
+          );
+        }
         if (documentId) {
           await prisma.document.update({
             where: { id: documentId },
@@ -254,12 +288,45 @@ export async function POST(req: NextRequest) {
         const { action } = body;
         switch (action) {
           case "initiate": {
-            const { seller, parcelId, buyer, newDocumentHash, docUrl } = body;
-            const lienMap = await getParcelLienMap();
-            const lien = lienMap.get(Number(parcelId));
-            if (lien?.active) {
+            const { seller, parcelId, buyer, newDocumentHash, docUrl, escrow } = body;
+            const pidNum = Number(parcelId);
+            const sec = await getParcelSecurityState();
+            const ownerFreeze = sec.freezeMap.get(pidNum);
+            if (ownerFreeze?.active) {
+              await dispatchOwnerAlert(
+                pidNum,
+                `BLOCKED: Unauthorized transfer attempt on Parcel #${pidNum} stopped by Owner LandFreeze Panic Switch.`,
+                "ALERT",
+                "SMS"
+              );
               return fail(
-                `Parcel #${parcelId} is frozen by Bank LienLock (${lien.bank} · ${lien.amount}). Bank NOC release required before transfer.`,
+                `Parcel #${pidNum} is protected by Owner LandFreeze Panic Switch. The owner must unfreeze it before any sale can start.`,
+                400
+              );
+            }
+            const courtStay = sec.courtStayMap.get(pidNum);
+            if (courtStay?.active) {
+              await dispatchOwnerAlert(
+                pidNum,
+                `BLOCKED: Transfer attempt on Parcel #${pidNum} stopped by Court Stay (${courtStay.caseNumber}).`,
+                "ALERT",
+                "SMS"
+              );
+              return fail(
+                `Parcel #${pidNum} is frozen under Court Stay Order (${courtStay.courtName} · ${courtStay.caseNumber}).`,
+                400
+              );
+            }
+            const lien = sec.lienMap.get(pidNum);
+            if (lien?.active) {
+              await dispatchOwnerAlert(
+                pidNum,
+                `BLOCKED: Transfer on Parcel #${pidNum} stopped by Bank LienLock (${lien.bank} · ${lien.amount}).`,
+                "ALERT",
+                "SMS"
+              );
+              return fail(
+                `Parcel #${pidNum} is frozen by Bank LienLock (${lien.bank} · ${lien.amount}). Bank NOC release required before transfer.`,
                 400
               );
             }
@@ -295,6 +362,26 @@ export async function POST(req: NextRequest) {
               },
               update: { status: "PendingBuyer" },
             });
+            if (escrow && typeof escrow === "object" && escrow.active) {
+              await logAudit(
+                buyer,
+                "ESCROW_LOCK",
+                String(pidNum),
+                JSON.stringify({
+                  declaredPrice: Number(escrow.declaredPrice || 0),
+                  circleRateTotal: Number(escrow.circleRateTotal || 0),
+                  stampDuty: Number(escrow.stampDuty || 0),
+                  registrationFee: Number(escrow.registrationFee || 0),
+                  underValued: Boolean(escrow.underValued),
+                  buyerWallet: String(buyer),
+                })
+              );
+            }
+            await dispatchOwnerAlert(
+              pidNum,
+              `Transfer #${result.transferId} initiated on Parcel #${pidNum} to buyer ${String(buyer).slice(0, 8)}…. Approve only if authorized.`,
+              "INFO"
+            );
             await scanTransfer(result.transferId);
             await logAudit(
               seller,
@@ -316,8 +403,22 @@ export async function POST(req: NextRequest) {
           }
           case "registrarFinalize": {
             const { registrar, transferId } = body;
+            const existingT = await prisma.transferMeta.findUnique({ where: { id: transferId } });
+            if (existingT) {
+              const sec = await getParcelSecurityState();
+              const heirs = buildHeirsForParcel(existingT.parcelId, sec.heirSignedMap);
+              const pendingHeirs = heirs.filter((h) => !h.signed);
+              if (pendingHeirs.length > 0) {
+                return fail(
+                  `Co-Heir Consent Shield (VanshPariksha): Missing e-Sign consent from ${pendingHeirs
+                    .map((h) => h.name)
+                    .join(", ")} on Parcel #${existingT.parcelId}. Collect family consent before finalization.`,
+                  400
+                );
+              }
+            }
             const result = await sim.simRegistrarFinalize(registrar, transferId);
-            const t = await prisma.transferMeta.findUnique({ where: { id: transferId } });
+            const t = existingT ?? (await prisma.transferMeta.findUnique({ where: { id: transferId } }));
             let verificationHash: string | undefined;
             if (t) {
               const timestamp = Date.now();
@@ -331,6 +432,12 @@ export async function POST(req: NextRequest) {
                 where: { id: t.parcelId },
                 data: { ownerWallet: t.buyer },
               });
+              await logAudit(registrar, "ESCROW_RELEASE", String(t.parcelId), JSON.stringify({ status: "RELEASED_TO_SELLER" }));
+              await dispatchOwnerAlert(
+                t.parcelId,
+                `Transfer #${transferId} finalized on-chain for Parcel #${t.parcelId}. Smart Escrow settled & Certificate ready.`,
+                "INFO"
+              );
               await logAudit(
                 registrar,
                 "TRANSFER_FINALIZE",
@@ -343,10 +450,19 @@ export async function POST(req: NextRequest) {
           case "reject": {
             const { actor, transferId, reason } = body;
             const result = await sim.simRejectTransfer(actor, transferId, reason);
+            const tMeta = await prisma.transferMeta.findUnique({ where: { id: transferId } });
             await prisma.transferMeta.update({
               where: { id: transferId },
               data: { status: "Rejected", rejectionReason: reason },
             });
+            if (tMeta) {
+              await logAudit(actor, "ESCROW_RELEASE", String(tMeta.parcelId), JSON.stringify({ status: "REFUNDED_TO_BUYER" }));
+              await dispatchOwnerAlert(
+                tMeta.parcelId,
+                `Transfer #${transferId} on Parcel #${tMeta.parcelId} rejected (${reason}). Escrow booking funds auto-refunded.`,
+                "ALERT"
+              );
+            }
             await logAudit(actor, "TRANSFER_REJECT", transferId.toString(), JSON.stringify({ reason }));
             return ok(result);
           }
@@ -486,13 +602,95 @@ export async function POST(req: NextRequest) {
         const active = Boolean(body.active);
         const bank = String(body.bank || "State Bank of India").trim();
         const amount = String(body.amount || "₹12,00,000").trim();
+        if (active) {
+          const sec = await getParcelSecurityState();
+          if (sec.freezeMap.get(parcelId)?.active) {
+            await dispatchOwnerAlert(
+              parcelId,
+              `BLOCKED: Bank LienLock attempt by ${bank} on Parcel #${parcelId} was blocked by Owner LandFreeze.`,
+              "ALERT",
+              "SMS"
+            );
+            return fail(`Parcel #${parcelId} is frozen by Owner LandFreeze Panic Switch.`, 400);
+          }
+        }
         await logAudit(
           bank,
           active ? "LIEN_LOCK" : "LIEN_RELEASE",
           String(parcelId),
           JSON.stringify({ bank, amount, active })
         );
+        await dispatchOwnerAlert(
+          parcelId,
+          active
+            ? `Bank LienLock placed on Parcel #${parcelId} by ${bank} (${amount}).`
+            : `Bank NOC issued: Mortgage lien released on Parcel #${parcelId} by ${bank}.`,
+          active ? "ALERT" : "INFO"
+        );
         return ok({ parcelId, active, bank, amount });
+      }
+
+      case "setOwnerFreeze": {
+        const parcelId = Number(body.parcelId);
+        if (!parcelId) return fail("parcelId is required");
+        const active = Boolean(body.active);
+        const phone = String(body.phone || "+91 98480 22410").trim();
+        await logAudit(
+          "OWNER_SHIELD",
+          active ? "OWNER_FREEZE" : "OWNER_UNFREEZE",
+          String(parcelId),
+          JSON.stringify({ active, phone })
+        );
+        await dispatchOwnerAlert(
+          parcelId,
+          active
+            ? `PANIC FREEZE ON: Parcel #${parcelId} locked by owner. All sales & liens blocked.`
+            : `LandFreeze lifted by owner on Parcel #${parcelId}. Transfers enabled.`,
+          active ? "ALERT" : "INFO",
+          "SMS",
+          phone
+        );
+        return ok({ parcelId, active, phone });
+      }
+
+      case "setCourtStay": {
+        const parcelId = Number(body.parcelId);
+        if (!parcelId) return fail("parcelId is required");
+        const active = Boolean(body.active);
+        const courtName = String(body.courtName || "Telangana Revenue Tribunal").trim();
+        const caseNumber = String(body.caseNumber || "OS-412/2026").trim();
+        await logAudit(
+          courtName,
+          active ? "COURT_STAY_LOCK" : "COURT_STAY_RELEASE",
+          String(parcelId),
+          JSON.stringify({ active, courtName, caseNumber })
+        );
+        await dispatchOwnerAlert(
+          parcelId,
+          active
+            ? `COURT STAY ORDER: Parcel #${parcelId} frozen under ${courtName} Case ${caseNumber}.`
+            : `Court Stay Order Vacated on Parcel #${parcelId} (${caseNumber}).`,
+          active ? "ALERT" : "INFO"
+        );
+        return ok({ parcelId, active, courtName, caseNumber });
+      }
+
+      case "signHeirConsent": {
+        const parcelId = Number(body.parcelId);
+        const heirName = String(body.heirName || "").trim();
+        if (!parcelId || !heirName) return fail("parcelId and heirName are required");
+        await logAudit(
+          heirName,
+          "HEIR_SIGN",
+          String(parcelId),
+          JSON.stringify({ heirName })
+        );
+        await dispatchOwnerAlert(
+          parcelId,
+          `Co-Heir e-Sign Consent recorded: ${heirName} approved transfer of Parcel #${parcelId}.`,
+          "INFO"
+        );
+        return ok({ parcelId, heirName, signed: true });
       }
 
       case "resolveFraud": {

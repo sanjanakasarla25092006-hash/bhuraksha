@@ -10,6 +10,11 @@ import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
 import { TransferTimeline } from "@/components/TransferTimeline";
 import { PageTransition } from "@/components/PageTransition";
+import { CoHeirConsentCard } from "@/components/CoHeirConsentCard";
+import {
+  StampDutyEscrowCalculator,
+  type EscrowSummary,
+} from "@/components/StampDutyEscrowCalculator";
 import { bhumiApi } from "@/lib/api-client";
 import { DEMO_WALLETS } from "@/lib/demo-constants";
 import { getAuthorizedAddress } from "@/lib/wallet";
@@ -32,6 +37,7 @@ function TransferContent() {
   const [loadingParcel, setLoadingParcel] = useState(false);
   const [parcelError, setParcelError] = useState("");
   const [resetting, setResetting] = useState(false);
+  const [escrowSummary, setEscrowSummary] = useState<EscrowSummary | null>(null);
 
   const refreshParcelList = () => {
     bhumiApi.getParcels().then(setAllParcels).catch(() => {});
@@ -121,6 +127,7 @@ function TransferContent() {
         buyer: buyerWallet,
         newDocumentHash: documentHash,
         docUrl,
+        escrow: escrowSummary,
       });
       setTransferId(result.transferId ?? null);
       setTxHash(result.txHash || "");
@@ -225,6 +232,45 @@ function TransferContent() {
                         </Link>
                       </div>
                     )}
+                    {parcel.ownerFreeze?.active && (
+                      <div className="p-3 bg-blue-50 border border-blue-200 rounded-card text-xs text-blue-800 flex items-center justify-between gap-2 flex-wrap">
+                        <span>
+                          <strong>Owner LandFreeze Active:</strong> The owner froze this parcel against unauthorized sales.
+                        </span>
+                        <Link href="/portal/parcels" className="underline font-semibold">
+                          Manage in My Parcels →
+                        </Link>
+                      </div>
+                    )}
+                    {parcel.courtStay?.active && (
+                      <div className="p-3 bg-red-50 border border-red-200 rounded-card text-xs text-red-800 flex items-center justify-between gap-2 flex-wrap">
+                        <span>
+                          <strong>Court Stay Order Active:</strong> {parcel.courtStay.courtName} ({parcel.courtStay.caseNumber}).
+                        </span>
+                        <Link href="/bank" className="underline font-semibold">
+                          Open Court / Bank Portal →
+                        </Link>
+                      </div>
+                    )}
+                    {parcel.heirs && parcel.heirs.length > 1 && (
+                      <CoHeirConsentCard
+                        parcelId={parcel.id}
+                        heirs={parcel.heirs}
+                        onSigned={() => loadParcelById(parcel.id)}
+                        compact={true}
+                      />
+                    )}
+                  </div>
+                )}
+
+                {parcel && (
+                  <div className="mt-6">
+                    <StampDutyEscrowCalculator
+                      areaSqFt={parcel.area}
+                      district={parcel.district}
+                      showEscrowToggle={true}
+                      onEscrowChange={setEscrowSummary}
+                    />
                   </div>
                 )}
 

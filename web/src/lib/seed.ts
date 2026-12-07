@@ -1,7 +1,14 @@
 import { prisma } from "./db";
 import * as sim from "./simulator";
-
 import { DEMO_WALLETS } from "./demo-constants";
+import type {
+  CourtStayInfo,
+  EscrowInfo,
+  HeirConsent,
+  LienInfo,
+  OwnerAlert,
+  OwnerFreezeInfo,
+} from "./types";
 
 const SEED_PARCELS = [
   {
@@ -145,6 +152,26 @@ export async function seedDatabase(): Promise<void> {
       },
     });
   }
+
+  const existingAlert = await prisma.auditLog.findFirst({
+    where: { target: "1", action: "ALERT_DISPATCH" },
+  });
+  if (!existingAlert) {
+    await prisma.auditLog.create({
+      data: {
+        actor: "WATCHDOG_SMS",
+        action: "ALERT_DISPATCH",
+        target: "1",
+        meta: JSON.stringify({
+          channel: "WhatsApp",
+          phone: "+91 98480 22410",
+          severity: "INFO",
+          message:
+            "BhuRaksha Watchdog Active: ULPIN 29KA-0482-0174-52 (Parcel #1) is protected with On-Chain Lock & Family Co-Heir Shield.",
+        }),
+      },
+    });
+  }
 }
 
 export async function findParcelIdByUlpin(ulpin: string): Promise<number | null> {
@@ -192,34 +219,173 @@ export async function resetDatabase(): Promise<void> {
   await prisma.chainEvent.deleteMany();
   await prisma.simParcel.deleteMany();
   await prisma.parcelMeta.deleteMany();
-  await prisma.auditLog.deleteMany({ where: { action: "LIEN_LOCK" } });
-  await prisma.auditLog.deleteMany({ where: { action: "LIEN_RELEASE" } });
+  for (const action of [
+    "LIEN_LOCK",
+    "LIEN_RELEASE",
+    "OWNER_FREEZE",
+    "OWNER_UNFREEZE",
+    "COURT_STAY_LOCK",
+    "COURT_STAY_RELEASE",
+    "HEIR_SIGN",
+    "ESCROW_LOCK",
+    "ESCROW_RELEASE",
+    "ALERT_DISPATCH",
+  ]) {
+    await prisma.auditLog.deleteMany({ where: { action } });
+  }
   seeded = false;
   await seedDatabase();
   seeded = true;
 }
 
-export async function getParcelLienMap(): Promise<
-  Map<number, { active: boolean; bank: string; amount: string }>
-> {
+function safeParseMeta(meta?: string | null): Record<string, unknown> {
+  if (!meta) return {};
+  try {
+    return JSON.parse(meta) as Record<string, unknown>;
+  } catch {
+    return {};
+  }
+}
+
+export async function getParcelSecurityState() {
   const logs = await prisma.auditLog.findMany({
     orderBy: { createdAt: "asc" },
   });
-  const map = new Map<number, { active: boolean; bank: string; amount: string }>();
+
+  const lienMap = new Map<number, LienInfo>();
+  const freezeMap = new Map<number, OwnerFreezeInfo>();
+  const courtStayMap = new Map<number, CourtStayInfo>();
+  const escrowMap = new Map<number, EscrowInfo>();
+  const heirSignedMap = new Map<number, Map<string, string>>();
+
   for (const log of logs) {
-    if (log.action !== "LIEN_LOCK" && log.action !== "LIEN_RELEASE") continue;
     const pid = Number(log.target);
     if (!Number.isFinite(pid)) continue;
-    try {
-      const parsed = log.meta ? JSON.parse(log.meta) : {};
-      map.set(pid, {
+    const parsed = safeParseMeta(log.meta);
+    const ts =
+      log.createdAt instanceof Date ? log.createdAt.toISOString() : String(log.createdAt);
+
+    if (log.action === "LIEN_LOCK" || log.action === "LIEN_RELEASE") {
+      lienMap.set(pid, {
         active: log.action === "LIEN_LOCK",
-        bank: parsed.bank || "Partner Bank",
-        amount: parsed.amount || "₹0",
+        bank: String(parsed.bank || "Partner Bank"),
+        amount: String(parsed.amount || "₹0"),
       });
-    } catch {
-      map.set(pid, { active: log.action === "LIEN_LOCK", bank: "Partner Bank", amount: "₹0" });
+    } else if (log.action === "OWNER_FREEZE" || log.action === "OWNER_UNFREEZE") {
+      freezeMap.set(pid, {
+        active: log.action === "OWNER_FREEZE",
+        phone: String(parsed.phone || "+91 98480 22410"),
+        updatedAt: ts,
+      });
+    } else if (log.action === "COURT_STAY_LOCK" || log.action === "COURT_STAY_RELEASE") {
+      courtStayMap.set(pid, {
+        active: log.action === "COURT_STAY_LOCK",
+        courtName: String(parsed.courtName || "Telangana Revenue Tribunal"),
+        caseNumber: String(parsed.caseNumber || "OS-412/2026"),
+        updatedAt: ts,
+      });
+    } else if (log.action === "ESCROW_LOCK") {
+      escrowMap.set(pid, {
+        active: true,
+        declaredPrice: Number(parsed.declaredPrice || 0),
+        circleRateTotal: Number(parsed.circleRateTotal || 0),
+        stampDuty: Number(parsed.stampDuty || 0),
+        registrationFee: Number(parsed.registrationFee || 0),
+        buyerWallet: String(parsed.buyerWallet || ""),
+        underValued: Boolean(parsed.underValued),
+        lockedAt: ts,
+      });
+    } else if (log.action === "ESCROW_RELEASE") {
+      const prev = escrowMap.get(pid);
+      if (prev) escrowMap.set(pid, { ...prev, active: false });
+    } else if (log.action === "HEIR_SIGN") {
+      const heirName = String(parsed.heirName || "").trim();
+      if (heirName) {
+        if (!heirSignedMap.has(pid)) heirSignedMap.set(pid, new Map());
+        heirSignedMap.get(pid)!.set(heirName.toLowerCase(), ts);
+      }
     }
   }
-  return map;
+
+  return { lienMap, freezeMap, courtStayMap, escrowMap, heirSignedMap };
+}
+
+export function buildHeirsForParcel(
+  parcelId: number,
+  heirSignedMap: Map<number, Map<string, string>>
+): HeirConsent[] {
+  const signedForParcel = heirSignedMap.get(parcelId) ?? new Map<string, string>();
+  const templates: Record<number, Array<{ name: string; relation: string; defaultSigned: boolean }>> =
+    {
+      1: [
+        { name: "Ramesh Goud", relation: "Primary Owner", defaultSigned: true },
+        { name: "Kavitha Devi", relation: "Spouse (Co-Sharer)", defaultSigned: true },
+        { name: "Suresh Goud", relation: "Brother (Co-Heir)", defaultSigned: false },
+      ],
+      2: [{ name: "Suresh Patil", relation: "Sole Owner", defaultSigned: true }],
+      3: [
+        { name: "Lakshmi Devi", relation: "Primary Owner", defaultSigned: true },
+        { name: "Kiran Rao", relation: "Son (Co-Heir)", defaultSigned: false },
+      ],
+    };
+
+  const base = templates[parcelId] ?? [
+    { name: "Registered Owner", relation: "Sole Owner", defaultSigned: true },
+  ];
+
+  return base.map((h) => {
+    const manualTs = signedForParcel.get(h.name.toLowerCase());
+    return {
+      name: h.name,
+      relation: h.relation,
+      signed: h.defaultSigned || Boolean(manualTs),
+      signedAt: manualTs,
+    };
+  });
+}
+
+export async function getParcelLienMap(): Promise<Map<number, LienInfo>> {
+  const { lienMap } = await getParcelSecurityState();
+  return lienMap;
+}
+
+export async function getOwnerAlerts(parcelId?: number): Promise<OwnerAlert[]> {
+  const logs = await prisma.auditLog.findMany({
+    where: {
+      action: "ALERT_DISPATCH",
+      ...(parcelId ? { target: String(parcelId) } : {}),
+    },
+    orderBy: { createdAt: "desc" },
+  });
+
+  return logs.slice(0, 25).map((log) => {
+    const parsed = safeParseMeta(log.meta);
+    return {
+      id: log.id,
+      parcelId: Number(log.target) || 1,
+      channel: parsed.channel === "SMS" ? "SMS" : "WhatsApp",
+      phone: String(parsed.phone || "+91 98480 22410"),
+      message: String(parsed.message || "Security alert triggered."),
+      severity: parsed.severity === "ALERT" ? "ALERT" : "INFO",
+      createdAt:
+        log.createdAt instanceof Date ? log.createdAt.toISOString() : String(log.createdAt),
+    };
+  });
+}
+
+export async function dispatchOwnerAlert(
+  parcelId: number,
+  message: string,
+  severity: "INFO" | "ALERT" = "INFO",
+  channel: "SMS" | "WhatsApp" = "WhatsApp",
+  phone = "+91 98480 22410"
+) {
+  await prisma.auditLog.create({
+    data: {
+      actor: "WATCHDOG_SMS",
+      action: "ALERT_DISPATCH",
+      target: String(parcelId),
+      meta: JSON.stringify({ channel, phone, severity, message }),
+    },
+  });
 }

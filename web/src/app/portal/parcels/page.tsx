@@ -2,23 +2,26 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Wallet } from "lucide-react";
+import { ArrowRight, Wallet, ShieldAlert, Unlock } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
 import { ParcelCard } from "@/components/ParcelCard";
+import { OwnerAlertFeed } from "@/components/OwnerAlertFeed";
 import { FadeIn } from "@/components/PageTransition";
 import { connectWallet, getAuthorizedAddress, getConnectedAddress } from "@/lib/wallet";
 import { DEMO_WALLETS } from "@/lib/demo-constants";
 import { bhumiApi } from "@/lib/api-client";
 import { useLanguage } from "@/lib/i18n";
-import type { Parcel } from "@/lib/types";
+import type { OwnerAlert, Parcel } from "@/lib/types";
 
 export default function PortalParcelsPage() {
   const { t } = useLanguage();
   const [parcels, setParcels] = useState<Parcel[]>([]);
+  const [alerts, setAlerts] = useState<OwnerAlert[]>([]);
   const [wallet, setWallet] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [freezingId, setFreezingId] = useState<number | null>(null);
   const [error, setError] = useState("");
   const [connecting, setConnecting] = useState(false);
 
@@ -26,6 +29,7 @@ export default function PortalParcelsPage() {
     setLoading(true);
     setError("");
     try {
+      bhumiApi.getOwnerAlerts().then(setAlerts).catch(() => {});
       if (!owner) {
         setParcels([]);
         return;
@@ -39,6 +43,20 @@ export default function PortalParcelsPage() {
       setLoading(false);
     }
   }, []);
+
+  const toggleFreeze = async (p: Parcel) => {
+    const nextActive = !Boolean(p.ownerFreeze?.active);
+    setFreezingId(p.id);
+    setError("");
+    try {
+      await bhumiApi.setOwnerFreeze({ parcelId: p.id, active: nextActive });
+      await load(wallet);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Failed to toggle LandFreeze");
+    } finally {
+      setFreezingId(null);
+    }
+  };
 
   useEffect(() => {
     const existing = getConnectedAddress();
@@ -175,11 +193,40 @@ export default function PortalParcelsPage() {
 
           {!loading && parcels.length > 0 && (
             <div className="grid md:grid-cols-2 gap-5">
-              {parcels.map((p, i) => (
-                <FadeIn key={p.id} delay={i * 0.1}>
-                  <ParcelCard parcel={p} />
-                </FadeIn>
-              ))}
+              {parcels.map((p, i) => {
+                const isFrozen = Boolean(p.ownerFreeze?.active);
+                return (
+                  <FadeIn key={p.id} delay={i * 0.1}>
+                    <div className="space-y-2">
+                      <ParcelCard parcel={p} />
+                      <button
+                        type="button"
+                        onClick={() => toggleFreeze(p)}
+                        disabled={freezingId === p.id}
+                        className={`w-full py-2.5 px-4 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors disabled:opacity-40 ${
+                          isFrozen
+                            ? "bg-gov-green text-white hover:bg-green-700"
+                            : "bg-blue-600 text-white hover:bg-blue-700"
+                        }`}
+                      >
+                        {isFrozen ? (
+                          <>
+                            <Unlock className="w-4 h-4" />
+                            {freezingId === p.id ? "Updating…" : "Unfreeze Land (Allow Sales & Liens)"}
+                          </>
+                        ) : (
+                          <>
+                            <ShieldAlert className="w-4 h-4" />
+                            {freezingId === p.id
+                              ? "Freezing…"
+                              : "Panic Switch: Freeze My Land Against Fraud"}
+                          </>
+                        )}
+                      </button>
+                    </div>
+                  </FadeIn>
+                );
+              })}
             </div>
           )}
 
@@ -190,6 +237,10 @@ export default function PortalParcelsPage() {
               </Link>
             </FadeIn>
           )}
+
+          <div className="mt-8">
+            <OwnerAlertFeed alerts={alerts} />
+          </div>
         </div>
       </main>
 

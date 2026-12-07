@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Satellite, Compass, Grid, ZoomIn, ZoomOut, Lock } from "lucide-react";
+import { Satellite, Compass, Grid, ZoomIn, ZoomOut, Lock, ShieldAlert, Gavel } from "lucide-react";
+import type { GpsUserDot } from "./GpsBoundaryChecker";
 
 function parseGeo(geo: string): { lat: number; lng: number } {
   const parts = geo.split(",").map((s) => Number(s.trim()));
@@ -38,6 +39,9 @@ export function ParcelSatellitePreview({
   status = "Active",
   flagged = false,
   lienActive = false,
+  freezeActive = false,
+  courtStayActive = false,
+  userDot = null,
   heightClass = "h-48",
   interactive = false,
 }: {
@@ -47,6 +51,9 @@ export function ParcelSatellitePreview({
   status?: string;
   flagged?: boolean;
   lienActive?: boolean;
+  freezeActive?: boolean;
+  courtStayActive?: boolean;
+  userDot?: GpsUserDot | null;
   heightClass?: string;
   interactive?: boolean;
 }) {
@@ -56,15 +63,19 @@ export function ParcelSatellitePreview({
   const { lat, lng } = parseGeo(geo);
   const { tiles, offX, offY } = latLngToPixelGrid(lat, lng, zoom);
 
-  const stroke = flagged
+  const stroke = flagged || courtStayActive
     ? "#EF4444"
+    : freezeActive
+    ? "#2563EB"
     : lienActive
     ? "#F97316"
     : status === "InTransfer"
     ? "#F59E0B"
     : "#22C55E";
-  const fill = flagged
+  const fill = flagged || courtStayActive
     ? "rgba(239, 68, 68, 0.22)"
+    : freezeActive
+    ? "rgba(37, 99, 235, 0.22)"
     : lienActive
     ? "rgba(249, 115, 22, 0.22)"
     : status === "InTransfer"
@@ -218,6 +229,26 @@ export function ParcelSatellitePreview({
         {/* Center GPS Target Reticle */}
         <circle cx={50} cy={50} r="3.4" fill="none" stroke="rgba(255,255,255,0.75)" strokeWidth="0.6" />
         <circle cx={50} cy={50} r="1.4" fill={stroke} />
+
+        {/* Live User GPS Dot when Boundary Checker active */}
+        {userDot && (
+          <g>
+            <circle
+              cx={50 + userDot.dxPct}
+              cy={50 + userDot.dyPct}
+              r="5.2"
+              fill={userDot.inside ? "rgba(56,189,248,0.35)" : "rgba(239,68,68,0.35)"}
+            />
+            <circle
+              cx={50 + userDot.dxPct}
+              cy={50 + userDot.dyPct}
+              r="2.4"
+              fill={userDot.inside ? "#0EA5E9" : "#EF4444"}
+              stroke="#FFFFFF"
+              strokeWidth="1"
+            />
+          </g>
+        )}
       </svg>
 
       {/* Top HUD */}
@@ -227,7 +258,17 @@ export function ParcelSatellitePreview({
           <span>HD SATELLITE · Z{zoom}</span>
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1.5 flex-wrap justify-end">
+          {courtStayActive && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-600/95 text-white text-[10px] font-mono font-bold shadow-sm">
+              <Gavel className="w-2.5 h-2.5" /> COURT STAY
+            </span>
+          )}
+          {freezeActive && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-600/95 text-white text-[10px] font-mono font-bold shadow-sm">
+              <ShieldAlert className="w-2.5 h-2.5" /> OWNER FROZEN
+            </span>
+          )}
           {lienActive && (
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-orange-600/95 text-white text-[10px] font-mono font-bold shadow-sm">
               <Lock className="w-2.5 h-2.5" /> LIEN LOCKED

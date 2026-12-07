@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Link from "next/link";
-import { Download, ShieldCheck, Volume2, Lock } from "lucide-react";
+import { Download, ShieldCheck, Volume2, Lock, ShieldAlert, Gavel } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
@@ -11,9 +11,14 @@ import { OwnershipTimeline } from "@/components/OwnershipTimeline";
 import { QrCode } from "@/components/QrCode";
 import { DocumentIntegrityReport } from "@/components/DocumentIntegrityReport";
 import { ParcelSatellitePreview } from "@/components/ParcelSatellitePreview";
+import { GpsBoundaryChecker, type GpsUserDot } from "@/components/GpsBoundaryChecker";
+import { CoHeirConsentCard } from "@/components/CoHeirConsentCard";
+import { SatelliteTimeMachine } from "@/components/SatelliteTimeMachine";
+import { StampDutyEscrowCalculator } from "@/components/StampDutyEscrowCalculator";
+import { OwnerAlertFeed } from "@/components/OwnerAlertFeed";
 import { bhumiApi } from "@/lib/api-client";
 import { useLanguage, speakVerificationSummary } from "@/lib/i18n";
-import type { Parcel, TimelineEvent, AiReport } from "@/lib/types";
+import type { Parcel, TimelineEvent, AiReport, OwnerAlert } from "@/lib/types";
 import { shortenAddress } from "@/lib/wallet";
 
 export default function VerifyByIdPage() {
@@ -23,10 +28,12 @@ export default function VerifyByIdPage() {
   const [parcel, setParcel] = useState<Parcel | null>(null);
   const [history, setHistory] = useState<TimelineEvent[]>([]);
   const [aiReport, setAiReport] = useState<AiReport | null>(null);
+  const [alerts, setAlerts] = useState<OwnerAlert[]>([]);
+  const [userDot, setUserDot] = useState<GpsUserDot | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  const reload = () => {
     setLoading(true);
     bhumiApi
       .getParcel(id)
@@ -34,9 +41,15 @@ export default function VerifyByIdPage() {
         setParcel(data.parcel);
         setHistory(data.history);
         setAiReport(data.document?.aiReport ?? null);
+        bhumiApi.getOwnerAlerts(data.parcel.id).then(setAlerts).catch(() => {});
       })
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
 
   const verifyUrl =
@@ -70,6 +83,9 @@ export default function VerifyByIdPage() {
                   area={parcel.area}
                   status={parcel.status}
                   lienActive={Boolean(parcel.lien?.active)}
+                  freezeActive={Boolean(parcel.ownerFreeze?.active)}
+                  courtStayActive={Boolean(parcel.courtStay?.active)}
+                  userDot={userDot}
                   heightClass="h-64"
                   interactive={true}
                 />
@@ -92,12 +108,26 @@ export default function VerifyByIdPage() {
                     <p className="mt-2 text-sm">
                       {t.labelOnChain}: <strong>{parcel.status}</strong> · {t.labelArea}: {parcel.area.toLocaleString()} sq.ft
                     </p>
-                    {parcel.lien?.active && (
-                      <p className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-orange-800 bg-orange-50 border border-orange-200 rounded px-2.5 py-1">
-                        <Lock className="w-3.5 h-3.5" />
-                        Bank LienLock: {parcel.lien.bank} ({parcel.lien.amount})
-                      </p>
-                    )}
+                    <div className="flex flex-wrap gap-2 mt-2">
+                      {parcel.lien?.active && (
+                        <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-orange-800 bg-orange-50 border border-orange-200 rounded px-2.5 py-1">
+                          <Lock className="w-3.5 h-3.5" />
+                          Bank LienLock: {parcel.lien.bank} ({parcel.lien.amount})
+                        </p>
+                      )}
+                      {parcel.ownerFreeze?.active && (
+                        <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-800 bg-blue-50 border border-blue-200 rounded px-2.5 py-1">
+                          <ShieldAlert className="w-3.5 h-3.5" />
+                          Owner LandFreeze Panic Switch Active
+                        </p>
+                      )}
+                      {parcel.courtStay?.active && (
+                        <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-red-800 bg-red-50 border border-red-200 rounded px-2.5 py-1">
+                          <Gavel className="w-3.5 h-3.5" />
+                          Court Stay Order: {parcel.courtStay.caseNumber}
+                        </p>
+                      )}
+                    </div>
                   </div>
                   <div className="text-center">
                     <QrCode value={verifyUrl} />
@@ -119,14 +149,22 @@ export default function VerifyByIdPage() {
                   </Link>
                   <button
                     type="button"
-                    onClick={() =>
-                      speakVerificationSummary(
-                        `Verified on BhuRaksha. Parcel ${parcel.id}, Survey ${parcel.surveyNumber} in ${parcel.district}. Area ${parcel.area} square feet. Status ${parcel.status}. ${
-                          parcel.lien?.active ? `Locked under bank mortgage by ${parcel.lien.bank}.` : "Clear title, no active bank lien."
-                        }`,
-                        lang
-                      )
-                    }
+                    onClick={() => {
+                      const blockedNote = parcel.ownerFreeze?.active
+                        ? "Frozen by owner panic switch."
+                        : parcel.courtStay?.active
+                        ? `Frozen by court stay ${parcel.courtStay.caseNumber}.`
+                        : parcel.lien?.active
+                        ? `Locked under bank mortgage by ${parcel.lien.bank}.`
+                        : "Clear title, safe to verify.";
+                      const summaryText =
+                        lang === "te"
+                          ? `భూరక్ష ధృవీకరణ నివేదిక. పార్సెల్ ${parcel.id}, సర్వే నంబర్ ${parcel.surveyNumber}, జిల్లా ${parcel.district}. విస్తీర్ణం ${parcel.area} చదరపు అడుగులు. ${blockedNote}`
+                          : lang === "hi"
+                          ? `भूरक्षा सत्यापन रिपोर्ट। पार्सल ${parcel.id}, सर्वे नंबर ${parcel.surveyNumber}, जिला ${parcel.district}। क्षेत्रफल ${parcel.area} वर्ग फीट। ${blockedNote}`
+                          : `Verified on BhuRaksha. Parcel ${parcel.id}, Survey ${parcel.surveyNumber} in ${parcel.district}. Area ${parcel.area} square feet. Status ${parcel.status}. ${blockedNote}`;
+                      speakVerificationSummary(summaryText, lang);
+                    }}
                     className="gov-btn-outline flex items-center gap-2 text-sm"
                   >
                     <Volume2 className="w-4 h-4" /> {t.listenBtn}
@@ -134,6 +172,34 @@ export default function VerifyByIdPage() {
                 </div>
                 </div>
               </div>
+
+              <GpsBoundaryChecker
+                geo={parcel.geo}
+                areaSqFt={parcel.area}
+                onLocationUpdate={setUserDot}
+              />
+
+              {parcel.heirs && parcel.heirs.length > 0 && (
+                <CoHeirConsentCard
+                  parcelId={parcel.id}
+                  heirs={parcel.heirs}
+                  onSigned={reload}
+                />
+              )}
+
+              <SatelliteTimeMachine
+                geo={parcel.geo}
+                surveyNumber={parcel.surveyNumber}
+                area={parcel.area}
+                flagged={Boolean(parcel.courtStay?.active)}
+              />
+
+              <StampDutyEscrowCalculator
+                areaSqFt={parcel.area}
+                district={parcel.district}
+              />
+
+              <OwnerAlertFeed alerts={alerts} />
 
               {aiReport && <DocumentIntegrityReport report={aiReport} />}
 

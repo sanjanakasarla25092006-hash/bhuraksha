@@ -6,6 +6,7 @@ import type {
   UploadResult,
   TimelineEvent,
   ParcelMeta,
+  OwnerAlert,
 } from "./types";
 
 async function api<T>(path: string, init?: RequestInit): Promise<T> {
@@ -79,6 +80,29 @@ export const bhumiApi = {
 
   setParcelLien: (body: { parcelId: number; active: boolean; bank?: string; amount?: string }) =>
     postOp<{ parcelId: number; active: boolean; bank: string; amount: string }>("setLien", body),
+
+  setOwnerFreeze: (body: { parcelId: number; active: boolean; phone?: string }) =>
+    postOp<{ parcelId: number; active: boolean; phone: string }>("setOwnerFreeze", body),
+
+  setCourtStay: (body: {
+    parcelId: number;
+    active: boolean;
+    courtName?: string;
+    caseNumber?: string;
+  }) =>
+    postOp<{ parcelId: number; active: boolean; courtName: string; caseNumber: string }>(
+      "setCourtStay",
+      body
+    ),
+
+  signHeirConsent: (body: { parcelId: number; heirName: string }) =>
+    postOp<{ parcelId: number; heirName: string; signed: boolean }>("signHeirConsent", body),
+
+  getOwnerAlerts: (parcelId?: number) => {
+    const params = new URLSearchParams({ op: "alerts" });
+    if (parcelId) params.set("parcelId", String(parcelId));
+    return api<OwnerAlert[]>(`/api/bhumi?${params}`);
+  },
 
   uploadDocument: async (file: File, parcelId?: number) => {
     const form = new FormData();

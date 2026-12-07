@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Lock, Unlock, Landmark, ArrowRight } from "lucide-react";
+import { Lock, Unlock, Landmark, ArrowRight, Gavel } from "lucide-react";
 import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
@@ -16,6 +16,8 @@ export default function BankLienLockPage() {
   const [parcels, setParcels] = useState<Parcel[]>([]);
   const [bankName, setBankName] = useState("State Bank of India");
   const [loanAmount, setLoanAmount] = useState("₹12,00,000");
+  const [courtName, setCourtName] = useState("Telangana Revenue Tribunal");
+  const [caseNumber, setCaseNumber] = useState("OS-412/2026");
   const [busyId, setBusyId] = useState<number | null>(null);
   const [notice, setNotice] = useState("");
 
@@ -26,6 +28,29 @@ export default function BankLienLockPage() {
   useEffect(() => {
     load();
   }, []);
+
+  const toggleCourtStay = async (p: Parcel, active: boolean) => {
+    setBusyId(p.id);
+    setNotice("");
+    try {
+      await bhumiApi.setCourtStay({
+        parcelId: p.id,
+        active,
+        courtName,
+        caseNumber,
+      });
+      setNotice(
+        active
+          ? `NyaySetu Court Stay placed on Parcel #${p.id} (${courtName} · ${caseNumber}).`
+          : `Court Stay vacated on Parcel #${p.id} (${caseNumber}).`
+      );
+      load();
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "Failed to update court stay");
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const toggleLien = async (p: Parcel, active: boolean) => {
     setBusyId(p.id);
@@ -84,6 +109,22 @@ export default function BankLienLockPage() {
                   onChange={(e) => setLoanAmount(e.target.value)}
                 />
               </div>
+              <div>
+                <label className="metric-label">NyaySetu Court / Tribunal Name</label>
+                <input
+                  className="gov-input mt-1 text-sm"
+                  value={courtName}
+                  onChange={(e) => setCourtName(e.target.value)}
+                />
+              </div>
+              <div>
+                <label className="metric-label">Litigation / Stay Case No.</label>
+                <input
+                  className="gov-input mt-1 text-sm font-mono"
+                  value={caseNumber}
+                  onChange={(e) => setCaseNumber(e.target.value)}
+                />
+              </div>
             </div>
             {notice && <p className="gov-disclaimer text-sm mt-4">{notice}</p>}
           </div>
@@ -99,6 +140,8 @@ export default function BankLienLockPage() {
                     area={p.area}
                     status={p.status}
                     lienActive={locked}
+                    freezeActive={Boolean(p.ownerFreeze?.active)}
+                    courtStayActive={Boolean(p.courtStay?.active)}
                     heightClass="h-40"
                   />
                   <div className="p-5 flex-1 flex flex-col">
@@ -143,6 +186,27 @@ export default function BankLienLockPage() {
                         >
                           <Lock className="w-3.5 h-3.5" />
                           {busyId === p.id ? "…" : t.placeLienBtn}
+                        </button>
+                      )}
+                      {p.courtStay?.active ? (
+                        <button
+                          type="button"
+                          onClick={() => toggleCourtStay(p, false)}
+                          disabled={busyId === p.id}
+                          className="w-full px-3 py-2 rounded-md bg-slate-800 hover:bg-slate-900 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 disabled:opacity-40 transition-colors"
+                        >
+                          <Gavel className="w-3.5 h-3.5" />
+                          Vacate Court Stay ({p.courtStay.caseNumber})
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => toggleCourtStay(p, true)}
+                          disabled={busyId === p.id}
+                          className="w-full px-3 py-2 rounded-md bg-red-600 hover:bg-red-700 text-white font-semibold text-xs inline-flex items-center justify-center gap-1.5 disabled:opacity-40 transition-colors"
+                        >
+                          <Gavel className="w-3.5 h-3.5" />
+                          Place NyaySetu Court Stay
                         </button>
                       )}
                       <Link

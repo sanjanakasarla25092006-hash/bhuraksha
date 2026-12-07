@@ -9,6 +9,47 @@ export interface LienInfo {
   amount: string;
 }
 
+export interface OwnerFreezeInfo {
+  active: boolean;
+  phone: string;
+  updatedAt?: string;
+}
+
+export interface CourtStayInfo {
+  active: boolean;
+  courtName: string;
+  caseNumber: string;
+  updatedAt?: string;
+}
+
+export interface HeirConsent {
+  name: string;
+  relation: string;
+  signed: boolean;
+  signedAt?: string;
+}
+
+export interface EscrowInfo {
+  active: boolean;
+  declaredPrice: number;
+  circleRateTotal: number;
+  stampDuty: number;
+  registrationFee: number;
+  buyerWallet: string;
+  underValued: boolean;
+  lockedAt?: string;
+}
+
+export interface OwnerAlert {
+  id: string;
+  parcelId: number;
+  channel: "SMS" | "WhatsApp";
+  phone: string;
+  message: string;
+  severity: "INFO" | "ALERT";
+  createdAt: string;
+}
+
 export interface Parcel {
   id: number;
   surveyNumber: string;
@@ -21,6 +62,10 @@ export interface Parcel {
   owner: string;
   ulpin?: string;
   lien?: LienInfo;
+  ownerFreeze?: OwnerFreezeInfo;
+  courtStay?: CourtStayInfo;
+  heirs?: HeirConsent[];
+  escrow?: EscrowInfo;
 }
 
 export interface ParcelMeta {

@@ -22,6 +22,12 @@ import { OwnershipTimeline } from "@/components/OwnershipTimeline";
 import { QrCode } from "@/components/QrCode";
 import { DocumentIntegrityReport } from "@/components/DocumentIntegrityReport";
 import { ParcelSatellitePreview } from "@/components/ParcelSatellitePreview";
+import { VoiceAssistantBar } from "@/components/VoiceAssistantBar";
+import { GpsBoundaryChecker, type GpsUserDot } from "@/components/GpsBoundaryChecker";
+import { CoHeirConsentCard } from "@/components/CoHeirConsentCard";
+import { SatelliteTimeMachine } from "@/components/SatelliteTimeMachine";
+import { StampDutyEscrowCalculator } from "@/components/StampDutyEscrowCalculator";
+import type { Parcel as ChainParcel } from "@/lib/types";
 
 function VerifyContent() {
   const searchParams = useSearchParams();
@@ -32,6 +38,8 @@ function VerifyContent() {
   const [loading, setLoading] = useState(false);
   const [verified, setVerified] = useState(false);
   const [chainParcelId, setChainParcelId] = useState<number | null>(null);
+  const [chainParcel, setChainParcel] = useState<ChainParcel | null>(null);
+  const [userDot, setUserDot] = useState<GpsUserDot | null>(null);
   const [parcelGeo, setParcelGeo] = useState<string>("17.75,78.05");
   const [history, setHistory] = useState<TimelineEvent[]>([]);
   const [copied, setCopied] = useState(false);
@@ -156,6 +164,7 @@ function VerifyContent() {
           lastUpdated: new Date().toISOString().slice(0, 10),
         };
         setChainParcelId(dp.id);
+        setChainParcel(dp);
         setParcelGeo(dp.geo || "17.75,78.05");
         setHistory(dynamicData.history);
         setParcel(result);
@@ -175,9 +184,11 @@ function VerifyContent() {
       try {
         const chainData = await bhumiApi.getParcel(parcelId);
         setChainParcelId(parcelId);
+        setChainParcel(chainData.parcel);
         setParcelGeo(chainData.parcel.geo || "17.75,78.05");
         setHistory(chainData.history);
       } catch {
+        setChainParcel(null);
         setParcelGeo(normalized === "27MH1234056789" ? "18.52,73.85" : "17.75,78.05");
       }
     } else {
@@ -195,9 +206,39 @@ function VerifyContent() {
         <div className="max-w-3xl mx-auto">
           <div className="gov-card-elevated p-6 md:p-8 mb-6">
             <h2 className="font-semibold text-gov-navy mb-1">{t.enterUlpinTitle}</h2>
-            <p className="text-gov-muted text-sm mb-6">
+            <p className="text-gov-muted text-sm mb-4">
               {t.enterUlpinSub}
             </p>
+            <VoiceAssistantBar
+              onVoiceQuery={(spoken) => {
+                const clean = normalizeULPIN(spoken);
+                if (clean.length === 14) {
+                  selectUlpin(clean);
+                  return;
+                }
+                const ql = spoken.toLowerCase();
+                const hit = Object.values(DEMO_PARCELS).find(
+                  (p) =>
+                    p.surveyNo.toLowerCase().includes(ql) ||
+                    p.district.toLowerCase().includes(ql) ||
+                    p.state.toLowerCase().includes(ql)
+                );
+                if (hit) {
+                  selectUlpin(hit.ulpin);
+                } else {
+                  setError(`No parcel matched voice query "${spoken}". Try 142/2A or Medak.`);
+                }
+              }}
+              spokenSummary={
+                parcel
+                  ? lang === "te"
+                    ? `భూరక్ష ట్రస్ట్‌సీల్: సర్వే ${parcel.surveyNo}, ${parcel.district}, విస్తీర్ణం ${parcel.area}.`
+                    : lang === "hi"
+                    ? `भूरक्षा ट्रस्टसील: सर्वे ${parcel.surveyNo}, ${parcel.district}, क्षेत्रफल ${parcel.area}।`
+                    : `TrustSeal active for Survey ${parcel.surveyNo} in ${parcel.district}. Area ${parcel.area}.`
+                  : undefined
+              }
+            />
             <ULPINInput
               value={segments}
               onChange={setSegments}
@@ -286,7 +327,10 @@ function VerifyContent() {
                     surveyNumber={parcel.surveyNo}
                     area={Math.round(parcel.areaSqM * 10.764)}
                     status={parcel.status === "pending_transfer" ? "InTransfer" : "Active"}
-                    lienActive={parcel.hasLien}
+                    lienActive={Boolean(chainParcel?.lien?.active ?? parcel.hasLien)}
+                    freezeActive={Boolean(chainParcel?.ownerFreeze?.active)}
+                    courtStayActive={Boolean(chainParcel?.courtStay?.active)}
+                    userDot={userDot}
                     heightClass="h-52"
                     interactive={true}
                   />
@@ -374,6 +418,32 @@ function VerifyContent() {
                     <OwnershipTimeline events={history} />
                   </div>
                 )}
+
+                <div className="mt-6 space-y-5 pt-6 border-t border-gov-border">
+                  <GpsBoundaryChecker
+                    geo={parcelGeo}
+                    areaSqFt={Math.round(parcel.areaSqM * 10.764)}
+                    onLocationUpdate={setUserDot}
+                  />
+                  {chainParcel?.heirs && chainParcel.heirs.length > 0 && (
+                    <CoHeirConsentCard
+                      parcelId={chainParcel.id}
+                      heirs={chainParcel.heirs}
+                      onSigned={() => runVerify(parcel.ulpin)}
+                      compact={true}
+                    />
+                  )}
+                  <SatelliteTimeMachine
+                    geo={parcelGeo}
+                    surveyNumber={parcel.surveyNo}
+                    area={Math.round(parcel.areaSqM * 10.764)}
+                    flagged={Boolean(chainParcel?.courtStay?.active)}
+                  />
+                  <StampDutyEscrowCalculator
+                    areaSqFt={Math.round(parcel.areaSqM * 10.764)}
+                    district={parcel.district}
+                  />
+                </div>
 
                 <p className="text-xs text-gov-muted mt-5 gov-disclaimer">
                   Valid for 30 days. Admissible under IT Act 2000, Section 65B.
