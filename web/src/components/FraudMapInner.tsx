@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useMemo } from "react";
-import { MapContainer, TileLayer, Popup, useMap, Polygon } from "react-leaflet";
+import { MapContainer, TileLayer, Popup, Tooltip, useMap, Polygon } from "react-leaflet";
 import L from "leaflet";
 import type { Parcel } from "@/lib/types";
 import "leaflet/dist/leaflet.css";
@@ -181,11 +181,19 @@ export default function FraudMapInner({
 
           return (
             <Polygon
-              key={p.id}
+              key={`halo-${p.id}`}
               positions={positions}
-              pathOptions={{ color, fillColor: color, fillOpacity: 0.7, weight: 2 }}
+              pathOptions={{ color: "#ffffff", fill: false, opacity: 0.9, weight: 5 }}
             >
-              <Popup>
+              <Polygon
+                key={p.id}
+                positions={positions}
+                pathOptions={{ color, fillColor: color, fillOpacity: 0.35, weight: 2.5 }}
+              >
+                <Tooltip permanent direction="center" className="text-[10px] font-mono font-bold">
+                  #{p.id} · {p.surveyNumber}
+                </Tooltip>
+                <Popup>
                 <div style={{
                   fontFamily: '"Playfair Display", serif',
                   color: '#fff',
@@ -229,7 +237,8 @@ export default function FraudMapInner({
                     Blockchain Land Registry
                   </div>
                 </div>
-              </Popup>
+                </Popup>
+              </Polygon>
             </Polygon>
           );
         })}

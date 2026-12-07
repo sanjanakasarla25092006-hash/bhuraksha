@@ -20,17 +20,21 @@ export function ParcelCard({ parcel, className }: { parcel: Parcel; className?: 
   return (
     <div
       className={cn(
-        "gov-card overflow-hidden group transition-all duration-200 hover:shadow-lg",
+        "gov-card rounded-xl border border-slate-200 shadow-sm overflow-hidden group transition-all duration-300 hover:shadow-xl hover:-translate-y-0.5",
         className
       )}
     >
-      <ParcelSatellitePreview
-        geo={parcel.geo}
-        surveyNumber={parcel.surveyNumber}
-        area={parcel.area}
-        status={parcel.status}
-        lienActive={Boolean(parcel.lien?.active)}
-      />
+      <div className="p-2 pb-0 bg-slate-50">
+        <div className="rounded-lg overflow-hidden border border-slate-200/80 shadow-inner">
+          <ParcelSatellitePreview
+            geo={parcel.geo}
+            surveyNumber={parcel.surveyNumber}
+            area={parcel.area}
+            status={parcel.status}
+            lienActive={Boolean(parcel.lien?.active)}
+          />
+        </div>
+      </div>
 
       <div className="p-5">
         <div className="flex justify-between items-start mb-3">
