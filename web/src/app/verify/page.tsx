@@ -367,9 +367,32 @@ function VerifyContent() {
                     { label: t.labelDistrict, value: `${parcel.district}, ${parcel.state}` },
                     { label: t.labelSurvey, value: parcel.surveyNo },
                     { label: t.labelLandType, value: parcel.landType },
-                    { label: t.labelOnChain, value: parcel.onChain ? t.statusVerified : t.statusPending },
-                    { label: t.labelLiens, value: parcel.hasLien ? "Active lien" : "None" },
-                    { label: t.labelDisputes, value: parcel.hasDispute ? "Active" : "None" },
+                    {
+                      label: t.labelOnChain,
+                      value: chainParcel
+                        ? `${chainParcel.status} (${t.statusVerified})`
+                        : parcel.onChain
+                        ? t.statusVerified
+                        : t.statusPending,
+                    },
+                    {
+                      label: t.labelLiens,
+                      value: chainParcel?.lien?.active
+                        ? `${chainParcel.lien.bank} (${chainParcel.lien.amount})`
+                        : parcel.hasLien
+                        ? "Active lien"
+                        : "None",
+                    },
+                    {
+                      label: t.labelDisputes,
+                      value: chainParcel?.courtStay?.active
+                        ? `Court Stay: ${chainParcel.courtStay.caseNumber}`
+                        : chainParcel?.ownerFreeze?.active
+                        ? "Owner LandFreeze Active"
+                        : parcel.hasDispute
+                        ? "Active"
+                        : "None",
+                    },
                   ].map((row) => (
                     <div key={row.label} className="border-b border-gov-border pb-3">
                       <p className="metric-label">{row.label}</p>
@@ -395,7 +418,11 @@ function VerifyContent() {
                     </a>
                   )}
                   {!chainParcelId && (
-                    <button className="gov-btn-primary flex items-center gap-2 text-sm">
+                    <button
+                      type="button"
+                      onClick={() => window.print()}
+                      className="gov-btn-primary flex items-center gap-2 text-sm"
+                    >
                       <Download className="w-4 h-4" /> {t.downloadTrustSeal}
                     </button>
                   )}

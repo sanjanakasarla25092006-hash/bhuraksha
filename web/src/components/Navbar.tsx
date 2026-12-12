@@ -44,6 +44,7 @@ export function Navbar() {
   const PUBLIC_LINKS = [
     { href: "/", label: t.navHome },
     { href: "/verify", label: t.navVerify },
+    { href: "/simulation", label: "Live Simulation" },
   ];
 
   const CITIZEN_LINKS = [
