@@ -298,9 +298,14 @@ export default function DashboardTransfersPage() {
           <div className="pt-6 border-t border-gov-border space-y-4">
             <div className="flex items-center justify-between flex-wrap gap-2">
               <h2 className="gov-section-title">Digital Inheritance Mutation Queue (Warasat)</h2>
-              <Link href="/portal/grievance" className="text-xs font-semibold text-gov-blue hover:underline">
-                Open Grievance Registrar Desk →
-              </Link>
+              <div className="flex items-center gap-4">
+                <Link href="/portal/agreement" className="text-xs font-semibold text-gov-blue hover:underline">
+                  Sale Agreement Milestones →
+                </Link>
+                <Link href="/portal/grievance" className="text-xs font-semibold text-gov-blue hover:underline">
+                  Open Grievance Registrar Desk →
+                </Link>
+              </div>
             </div>
             {inheritances.length === 0 && (
               <p className="text-sm text-gov-muted">No inheritance mutation requests queued.</p>

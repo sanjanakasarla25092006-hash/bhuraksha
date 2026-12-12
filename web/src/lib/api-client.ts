@@ -13,6 +13,7 @@ import type {
   GrievanceStatus,
   InheritanceRequest,
   PartyProof,
+  SaleAgreement,
 } from "./types";
 import type { DocForensicSignals } from "./doc-forensics";
 
@@ -169,6 +170,43 @@ export const bhumiApi = {
     decision: "Approved" | "Rejected";
     registrarRemarks?: string;
   }) => postOp<InheritanceRequest>("approveInheritance", body),
+
+  getAgreements: (parcelId?: number) => {
+    const params = new URLSearchParams({ op: "agreements" });
+    if (parcelId) params.set("parcelId", String(parcelId));
+    return api<SaleAgreement[]>(`/api/bhumi?${params}`);
+  },
+
+  createAgreement: (body: {
+    parcelId: number;
+    sellerName: string;
+    buyerName: string;
+    buyerWallet: string;
+    totalPrice: number;
+    advanceAmount: number;
+    installmentCount: number;
+    firstDueDate: string;
+    cancellationTerms: string;
+    sellerSigned?: boolean;
+    buyerSigned?: boolean;
+    agreementDocHash?: string;
+  }) => postOp<SaleAgreement>("createAgreement", body),
+
+  agreementAction: (body: {
+    agreementId: string;
+    action:
+      | "register"
+      | "payInstallment"
+      | "markDelayed"
+      | "markMissed"
+      | "raiseDispute"
+      | "resumeWorkflow"
+      | "cancelWithRefund"
+      | "completeFinalTransfer";
+    installmentIndex?: number;
+    txRef?: string;
+    reason?: string;
+  }) => postOp<SaleAgreement>("agreementAction", body),
 
   uploadDocument: async (file: File, parcelId?: number) => {
     const form = new FormData();

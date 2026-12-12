@@ -11,6 +11,7 @@ import {
   getInheritanceRequests,
   getOwnerAlerts,
   getParcelSecurityState,
+  getSaleAgreements,
   mergeParcelWithMeta,
   resetDatabase,
 } from "@/lib/seed";
@@ -22,7 +23,7 @@ import { sha256 } from "@/lib/hash";
 import { saveDocument } from "@/lib/storage";
 import { generateCertificateHtml } from "@/lib/certificate";
 import { extractDocForensics, type DocForensicSignals } from "@/lib/doc-forensics";
-import type { AiReport, Parcel, ParcelStatus } from "@/lib/types";
+import type { AiReport, Parcel, ParcelStatus, PaymentInstallment } from "@/lib/types";
 
 async function listAllParcels(filters: { q?: string; owner?: string; district?: string }): Promise<Parcel[]> {
   const [metas, simParcels, sec] = await Promise.all([
@@ -180,6 +181,11 @@ export async function GET(req: NextRequest) {
       case "inheritances": {
         const pidParam = searchParams.get("parcelId");
         const list = await getInheritanceRequests(pidParam ? Number(pidParam) : undefined);
+        return ok(list);
+      }
+      case "agreements": {
+        const pidParam = searchParams.get("parcelId");
+        const list = await getSaleAgreements(pidParam ? Number(pidParam) : undefined);
         return ok(list);
       }
       case "chainMode": {
@@ -1006,6 +1012,357 @@ export async function POST(req: NextRequest) {
         );
         const updatedList = await getInheritanceRequests(reqItem.parcelId);
         return ok(updatedList.find((r) => r.requestId === requestId));
+      }
+
+      case "createAgreement": {
+        const parcelId = Number(body.parcelId || 1);
+        const totalPrice = Number(body.totalPrice || 0);
+        const advanceAmount = Number(body.advanceAmount || 0);
+        const installmentCount = Math.max(1, Math.min(12, Number(body.installmentCount || 2)));
+        const sellerName = String(body.sellerName || "Seller").trim();
+        const buyerName = String(body.buyerName || "Buyer").trim();
+        const buyerWallet = String(body.buyerWallet || "").trim();
+        const firstDueDate = String(body.firstDueDate || "2026-12-20");
+        const cancellationTerms = String(
+          body.cancellationTerms ||
+            "Mutual/Legal Cancellation Clause: 90% refund of verified amounts paid after 10% liquidated compensation; no automatic property confiscation."
+        ).trim();
+
+        if (!totalPrice || totalPrice < advanceAmount || !buyerWallet) {
+          return fail("Valid totalPrice, advanceAmount, and buyerWallet are required");
+        }
+        const parcel = await mergeParcelWithMeta(parcelId);
+        if (!parcel) return fail("Parcel not found", 404);
+        const sec = await getParcelSecurityState();
+        if (sec.freezeMap.get(parcelId)?.active) {
+          return fail(`Parcel #${parcelId} is locked by Owner LandFreeze Panic Switch.`, 400);
+        }
+        if (sec.courtStayMap.get(parcelId)?.active) {
+          return fail(`Parcel #${parcelId} is frozen by Court Stay Order.`, 400);
+        }
+        if (sec.lienMap.get(parcelId)?.active) {
+          return fail(`Parcel #${parcelId} has an active Bank LienLock — NOC required first.`, 400);
+        }
+
+        const existing = await getSaleAgreements();
+        const agreementId = `AGR-2026-${101 + existing.length}`;
+        const remaining = totalPrice - advanceAmount;
+        const perInst = Math.floor(remaining / installmentCount);
+        const baseDate = new Date(firstDueDate);
+        const installments: PaymentInstallment[] = [
+          {
+            index: 1,
+            label: "Booking Advance (Bayana)",
+            amount: advanceAmount,
+            dueDate: baseDate.toISOString().slice(0, 10),
+            status: "Pending",
+          },
+        ];
+        for (let i = 1; i <= installmentCount; i++) {
+          const d = new Date(baseDate);
+          d.setMonth(d.getMonth() + i);
+          const amt =
+            i === installmentCount ? remaining - perInst * (installmentCount - 1) : perInst;
+          installments.push({
+            index: i + 1,
+            label: i === installmentCount ? `Final Balance Installment #${i}` : `Installment #${i}`,
+            amount: amt,
+            dueDate: d.toISOString().slice(0, 10),
+            status: "Pending",
+          });
+        }
+
+        await logAudit(
+          parcel.owner.toLowerCase(),
+          "AGREEMENT_CREATE",
+          agreementId,
+          JSON.stringify({
+            agreementId,
+            parcelId,
+            sellerWallet: parcel.owner.toLowerCase(),
+            buyerWallet: buyerWallet.toLowerCase(),
+            sellerName,
+            buyerName,
+            totalPrice,
+            advanceAmount,
+            installmentCount,
+            installmentAmount: perInst,
+            cancellationTerms,
+            agreementDocHash: body.agreementDocHash || undefined,
+            sellerSigned: Boolean(body.sellerSigned),
+            buyerSigned: Boolean(body.buyerSigned),
+            installments,
+            status: "DraftAgreement",
+            lastEventNote: "Sale Agreement drafted — awaiting dual execution & SRO registration.",
+          })
+        );
+        await dispatchOwnerAlert(
+          parcelId,
+          `Sale Agreement ${agreementId} created for Parcel #${parcelId} (₹${totalPrice.toLocaleString("en-IN")}).`,
+          "INFO"
+        );
+        const list = await getSaleAgreements(parcelId);
+        return ok(list.find((a) => a.agreementId === agreementId) ?? list[0]);
+      }
+
+      case "agreementAction": {
+        const agreementId = String(body.agreementId || "").trim();
+        const action = String(body.action || "").trim();
+        if (!agreementId || !action) return fail("agreementId and action are required");
+
+        const all = await getSaleAgreements();
+        const agr = all.find((a) => a.agreementId === agreementId);
+        if (!agr) return fail(`Agreement ${agreementId} not found`, 404);
+
+        const nextInstallments = agr.installments.map((inst) => ({ ...inst }));
+
+        if (action === "register") {
+          const regNo = `REG-${agreementId}`;
+          await logAudit(
+            "REGISTRAR",
+            "AGREEMENT_UPDATE",
+            agreementId,
+            JSON.stringify({
+              agreementId,
+              sellerSigned: true,
+              buyerSigned: true,
+              agreementRegNo: regNo,
+              agreementDocHash:
+                agr.agreementDocHash ||
+                `0x${crypto.createHash("sha256").update(agreementId + Date.now()).digest("hex")}`,
+              status: "RegisteredActive",
+              lastEventNote: `Legally registered with SRO (${regNo}). Smart contract milestone tracking active.`,
+            })
+          );
+          await dispatchOwnerAlert(
+            agr.parcelId,
+            `Sale Agreement ${agreementId} legally registered (${regNo}). Milestone tracking started.`,
+            "INFO"
+          );
+        } else if (action === "payInstallment") {
+          if (agr.status === "DisputePaused" || agr.status === "CancelledWithRefund") {
+            return fail(
+              `Cannot record payment while agreement is ${agr.status}. Resolve dispute or resume workflow first.`,
+              400
+            );
+          }
+          const targetIdx =
+            body.installmentIndex !== undefined
+              ? nextInstallments.findIndex((i) => i.index === Number(body.installmentIndex))
+              : nextInstallments.findIndex((i) => i.status !== "Paid");
+          if (targetIdx === -1) return fail("All installments are already paid", 400);
+
+          const txRef = String(
+            body.txRef || `UTR-${Math.floor(100000 + Math.random() * 899999)}`
+          ).trim();
+          nextInstallments[targetIdx] = {
+            ...nextInstallments[targetIdx],
+            status: "Paid",
+            txRef,
+            paidAt: new Date().toISOString(),
+            confirmedBySeller: true,
+          };
+          const paidAfter = nextInstallments
+            .filter((i) => i.status === "Paid")
+            .reduce((s, i) => s + i.amount, 0);
+          const allPaid = paidAfter >= agr.totalPrice;
+          await logAudit(
+            agr.buyerWallet,
+            "AGREEMENT_UPDATE",
+            agreementId,
+            JSON.stringify({
+              agreementId,
+              installments: nextInstallments,
+              status: allPaid ? "ReadyForFinalDeed" : "RegisteredActive",
+              pauseReason: "",
+              lastEventNote: allPaid
+                ? `100% Paid (Ref: ${txRef}). Ready for legal Sale Deed & Ownership Transfer!`
+                : `Recorded ${nextInstallments[targetIdx].label} (₹${nextInstallments[
+                    targetIdx
+                  ].amount.toLocaleString("en-IN")}, Ref: ${txRef}).`,
+            })
+          );
+          await dispatchOwnerAlert(
+            agr.parcelId,
+            `Payment received on ${agreementId}: ₹${nextInstallments[targetIdx].amount.toLocaleString(
+              "en-IN"
+            )} (${txRef}). ${allPaid ? "Full payment complete!" : ""}`,
+            "INFO"
+          );
+        } else if (action === "markDelayed") {
+          const idx = nextInstallments.findIndex((i) => i.status !== "Paid");
+          if (idx !== -1) nextInstallments[idx].status = "Delayed";
+          await logAudit(
+            "SMART_CONTRACT",
+            "AGREEMENT_UPDATE",
+            agreementId,
+            JSON.stringify({
+              agreementId,
+              installments: nextInstallments,
+              status: "PaymentDelayed",
+              lastEventNote:
+                "Payment delayed — Reminder sent to Buyer. Grace period active (no automatic confiscation).",
+            })
+          );
+          await dispatchOwnerAlert(
+            agr.parcelId,
+            `REMINDER (${agreementId}): Installment payment delayed by Buyer ${agr.buyerName}. Please pay per schedule.`,
+            "ALERT",
+            "SMS"
+          );
+        } else if (action === "markMissed") {
+          const idx = nextInstallments.findIndex((i) => i.status !== "Paid");
+          if (idx !== -1) nextInstallments[idx].status = "Missed";
+          await logAudit(
+            "SMART_CONTRACT",
+            "AGREEMENT_UPDATE",
+            agreementId,
+            JSON.stringify({
+              agreementId,
+              installments: nextInstallments,
+              status: "PaymentMissed",
+              lastEventNote:
+                "Payment missed — Formal notice sent to BOTH Buyer & Seller. Title NOT auto-reverted; legal cure window applies.",
+            })
+          );
+          await dispatchOwnerAlert(
+            agr.parcelId,
+            `MISSED PAYMENT NOTICE (${agreementId}): Both Buyer & Seller notified. 15-day legal cure or mutual resolution required.`,
+            "ALERT",
+            "SMS"
+          );
+        } else if (action === "raiseDispute") {
+          const reason = String(
+            body.reason || "Buyer & Seller requested legal review on missed installment / possession terms."
+          ).trim();
+          await logAudit(
+            "LEGAL_PAUSE",
+            "AGREEMENT_UPDATE",
+            agreementId,
+            JSON.stringify({
+              agreementId,
+              status: "DisputePaused",
+              pauseReason: reason,
+              lastEventNote: `Workflow temporarily paused due to dispute (${reason}). Blockchain preserves both parties' legal rights.`,
+            })
+          );
+          await dispatchOwnerAlert(
+            agr.parcelId,
+            `DISPUTE PAUSE (${agreementId}): Workflow frozen temporarily. No auto-transfer or confiscation allowed.`,
+            "ALERT"
+          );
+        } else if (action === "resumeWorkflow") {
+          const allPaid = agr.outstandingBalance === 0;
+          const resetInst = nextInstallments.map((i) =>
+            i.status === "Delayed" || i.status === "Missed" ? { ...i, status: "Pending" as const } : i
+          );
+          await logAudit(
+            "REGISTRAR",
+            "AGREEMENT_UPDATE",
+            agreementId,
+            JSON.stringify({
+              agreementId,
+              installments: resetInst,
+              status: allPaid ? "ReadyForFinalDeed" : "RegisteredActive",
+              pauseReason: "",
+              lastEventNote: "Dispute resolved / payment cured — workflow resumed cleanly.",
+            })
+          );
+        } else if (action === "cancelWithRefund") {
+          const refundAmount = Math.round(agr.paidTotal * 0.9);
+          await logAudit(
+            "REGISTRAR",
+            "AGREEMENT_UPDATE",
+            agreementId,
+            JSON.stringify({
+              agreementId,
+              status: "CancelledWithRefund",
+              refundAmount,
+              lastEventNote: `Agreement cancelled per legal clause. Refund of ₹${refundAmount.toLocaleString(
+                "en-IN"
+              )} (90% of ₹${agr.paidTotal.toLocaleString(
+                "en-IN"
+              )} paid) processed; Parcel remains lawfully with Seller ${agr.sellerName}.`,
+            })
+          );
+          await dispatchOwnerAlert(
+            agr.parcelId,
+            `AGREEMENT CANCELLED (${agreementId}): Legal refund ₹${refundAmount.toLocaleString(
+              "en-IN"
+            )} authorized to Buyer. Property never confiscated by chain.`,
+            "INFO"
+          );
+        } else if (action === "completeFinalTransfer") {
+          if (agr.outstandingBalance > 0) {
+            return fail(
+              `Cannot transfer ownership yet — ₹${agr.outstandingBalance.toLocaleString(
+                "en-IN"
+              )} balance still unpaid.`,
+              400
+            );
+          }
+          const sec = await getParcelSecurityState();
+          if (sec.freezeMap.get(agr.parcelId)?.active) {
+            return fail(`Parcel #${agr.parcelId} is frozen by Owner LandFreeze.`, 400);
+          }
+          if (sec.courtStayMap.get(agr.parcelId)?.active) {
+            return fail(`Parcel #${agr.parcelId} is frozen under Court Stay.`, 400);
+          }
+          if (sec.lienMap.get(agr.parcelId)?.active) {
+            return fail(`Parcel #${agr.parcelId} has an active Bank LienLock.`, 400);
+          }
+          const heirs = buildHeirsForParcel(agr.parcelId, sec.heirSignedMap);
+          const pendingHeirs = heirs.filter((h) => !h.signed);
+          if (pendingHeirs.length > 0) {
+            return fail(
+              `Co-Heir Consent pending from ${pendingHeirs
+                .map((h) => h.name)
+                .join(", ")} before final Sale Deed registration.`,
+              400
+            );
+          }
+          const mut = await sim.simInheritanceMutation({
+            parcelId: agr.parcelId,
+            heirWallet: agr.buyerWallet,
+            newDocumentHash: agr.agreementDocHash,
+          });
+          await prisma.parcelMeta.update({
+            where: { id: agr.parcelId },
+            data: { ownerWallet: agr.buyerWallet.toLowerCase() },
+          });
+          await prisma.user.upsert({
+            where: { wallet: agr.buyerWallet.toLowerCase() },
+            create: {
+              wallet: agr.buyerWallet.toLowerCase(),
+              name: `${agr.buyerName} (Buyer)`,
+              role: "CITIZEN",
+            },
+            update: { name: `${agr.buyerName} (Buyer)` },
+          });
+          await logAudit(
+            "REGISTRAR",
+            "AGREEMENT_UPDATE",
+            agreementId,
+            JSON.stringify({
+              agreementId,
+              status: "Completed",
+              txHash: mut.txHash,
+              lastEventNote: `100% milestone payment + all legal checks complete. Final Sale Deed registered & ownership transferred to ${agr.buyerName}.`,
+            })
+          );
+          await dispatchOwnerAlert(
+            agr.parcelId,
+            `FINAL TRANSFER COMPLETE (${agreementId}): Ownership of Parcel #${agr.parcelId} updated to ${agr.buyerName}.`,
+            "INFO"
+          );
+        } else {
+          return fail(`Unknown agreement action: ${action}`);
+        }
+
+        const updated = (await getSaleAgreements(agr.parcelId)).find(
+          (a) => a.agreementId === agreementId
+        );
+        return ok(updated);
       }
 
       case "resolveFraud": {

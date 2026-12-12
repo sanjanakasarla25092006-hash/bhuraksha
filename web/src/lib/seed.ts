@@ -15,6 +15,9 @@ import type {
   GrievanceStatus,
   InheritanceRequest,
   InheritanceStatus,
+  SaleAgreement,
+  AgreementStatus,
+  PaymentInstallment,
 } from "./types";
 
 const SEED_PARCELS = [
@@ -233,6 +236,69 @@ async function seedGrievanceAndInheritanceDefaults(): Promise<void> {
       },
     });
   }
+
+  const existingAgr = await prisma.auditLog.findFirst({
+    where: { target: "AGR-2026-101", action: "AGREEMENT_CREATE" },
+  });
+  if (!existingAgr) {
+    const sampleInstallments: PaymentInstallment[] = [
+      {
+        index: 1,
+        label: "Booking Advance (Bayana)",
+        amount: 1000000,
+        dueDate: "2026-12-01",
+        status: "Paid",
+        txRef: "UTR-HDFC-771204",
+        paidAt: "2026-12-01T10:30:00Z",
+        confirmedBySeller: true,
+      },
+      {
+        index: 2,
+        label: "Installment #1",
+        amount: 2000000,
+        dueDate: "2026-12-10",
+        status: "Paid",
+        txRef: "UTR-SBI-884120",
+        paidAt: "2026-12-10T14:15:00Z",
+        confirmedBySeller: true,
+      },
+      {
+        index: 3,
+        label: "Final Balance Installment #2",
+        amount: 2000000,
+        dueDate: "2026-12-30",
+        status: "Pending",
+      },
+    ];
+    await prisma.auditLog.create({
+      data: {
+        actor: DEMO_WALLETS.seller.toLowerCase(),
+        action: "AGREEMENT_CREATE",
+        target: "AGR-2026-101",
+        meta: JSON.stringify({
+          agreementId: "AGR-2026-101",
+          parcelId: 1,
+          sellerWallet: DEMO_WALLETS.seller.toLowerCase(),
+          buyerWallet: DEMO_WALLETS.buyer.toLowerCase(),
+          sellerName: "Ramesh Goud",
+          buyerName: "Priya Sharma",
+          totalPrice: 5000000,
+          advanceAmount: 1000000,
+          installmentCount: 2,
+          installmentAmount: 2000000,
+          cancellationTerms:
+            "Mutual/Legal Cancellation Clause: 90% refund of verified amounts paid after 10% liquidated compensation; no automatic asset confiscation.",
+          agreementRegNo: "REG-AGR-2026-101",
+          agreementDocHash: "0x" + "e".repeat(64),
+          sellerSigned: true,
+          buyerSigned: true,
+          installments: sampleInstallments,
+          status: "RegisteredActive",
+          lastEventNote: "Registered Sale Agreement active (60% paid; 1 final installment due).",
+        }),
+      },
+    });
+  }
 }
 
 export async function findParcelIdByUlpin(ulpin: string): Promise<number | null> {
@@ -300,6 +366,8 @@ export async function resetDatabase(): Promise<void> {
     "GRIEVANCE_UPDATE",
     "INHERITANCE_CREATE",
     "INHERITANCE_UPDATE",
+    "AGREEMENT_CREATE",
+    "AGREEMENT_UPDATE",
   ]) {
     await prisma.auditLog.deleteMany({ where: { action } });
   }
@@ -598,5 +666,93 @@ export async function getInheritanceRequests(parcelId?: number): Promise<Inherit
   }
   let list = Array.from(map.values()).reverse();
   if (parcelId) list = list.filter((r) => r.parcelId === parcelId);
+  return list;
+}
+
+function recalcBalances(installments: PaymentInstallment[], totalPrice: number) {
+  const paidTotal = installments
+    .filter((i) => i.status === "Paid")
+    .reduce((sum, i) => sum + Number(i.amount || 0), 0);
+  const outstandingBalance = Math.max(0, totalPrice - paidTotal);
+  return { paidTotal, outstandingBalance };
+}
+
+export async function getSaleAgreements(parcelId?: number): Promise<SaleAgreement[]> {
+  const logs = await prisma.auditLog.findMany({
+    where: { action: { in: ["AGREEMENT_CREATE", "AGREEMENT_UPDATE"] } },
+    orderBy: { createdAt: "asc" },
+  });
+  const map = new Map<string, SaleAgreement>();
+  for (const log of logs) {
+    const parsed = safeParseMeta(log.meta);
+    const aid = String(parsed.agreementId || log.target || "").trim();
+    if (!aid) continue;
+    const ts =
+      log.createdAt instanceof Date ? log.createdAt.toISOString() : String(log.createdAt);
+    if (log.action === "AGREEMENT_CREATE") {
+      const installments = Array.isArray(parsed.installments)
+        ? (parsed.installments as PaymentInstallment[])
+        : [];
+      const totalPrice = Number(parsed.totalPrice || 0);
+      const { paidTotal, outstandingBalance } = recalcBalances(installments, totalPrice);
+      map.set(aid, {
+        agreementId: aid,
+        parcelId: Number(parsed.parcelId || 1),
+        sellerWallet: String(parsed.sellerWallet || ""),
+        buyerWallet: String(parsed.buyerWallet || ""),
+        sellerName: String(parsed.sellerName || "Seller"),
+        buyerName: String(parsed.buyerName || "Buyer"),
+        totalPrice,
+        advanceAmount: Number(parsed.advanceAmount || 0),
+        installmentCount: Number(parsed.installmentCount || 1),
+        installmentAmount: Number(parsed.installmentAmount || 0),
+        cancellationTerms: String(parsed.cancellationTerms || ""),
+        agreementRegNo: parsed.agreementRegNo ? String(parsed.agreementRegNo) : undefined,
+        agreementDocHash: parsed.agreementDocHash ? String(parsed.agreementDocHash) : undefined,
+        sellerSigned: Boolean(parsed.sellerSigned),
+        buyerSigned: Boolean(parsed.buyerSigned),
+        installments,
+        paidTotal,
+        outstandingBalance,
+        status: (parsed.status as AgreementStatus) || "DraftAgreement",
+        pauseReason: parsed.pauseReason ? String(parsed.pauseReason) : undefined,
+        refundAmount: parsed.refundAmount !== undefined ? Number(parsed.refundAmount) : undefined,
+        lastEventNote: parsed.lastEventNote ? String(parsed.lastEventNote) : undefined,
+        txHash: parsed.txHash ? String(parsed.txHash) : undefined,
+        createdAt: ts,
+        updatedAt: ts,
+      });
+    } else if (log.action === "AGREEMENT_UPDATE" && map.has(aid)) {
+      const prev = map.get(aid)!;
+      const installments = Array.isArray(parsed.installments)
+        ? (parsed.installments as PaymentInstallment[])
+        : prev.installments;
+      const { paidTotal, outstandingBalance } = recalcBalances(installments, prev.totalPrice);
+      map.set(aid, {
+        ...prev,
+        agreementRegNo: parsed.agreementRegNo ? String(parsed.agreementRegNo) : prev.agreementRegNo,
+        agreementDocHash: parsed.agreementDocHash
+          ? String(parsed.agreementDocHash)
+          : prev.agreementDocHash,
+        sellerSigned:
+          parsed.sellerSigned !== undefined ? Boolean(parsed.sellerSigned) : prev.sellerSigned,
+        buyerSigned:
+          parsed.buyerSigned !== undefined ? Boolean(parsed.buyerSigned) : prev.buyerSigned,
+        installments,
+        paidTotal,
+        outstandingBalance,
+        status: (parsed.status as AgreementStatus) || prev.status,
+        pauseReason:
+          parsed.pauseReason !== undefined ? String(parsed.pauseReason || "") : prev.pauseReason,
+        refundAmount:
+          parsed.refundAmount !== undefined ? Number(parsed.refundAmount) : prev.refundAmount,
+        lastEventNote: parsed.lastEventNote ? String(parsed.lastEventNote) : prev.lastEventNote,
+        txHash: parsed.txHash ? String(parsed.txHash) : prev.txHash,
+        updatedAt: ts,
+      });
+    }
+  }
+  let list = Array.from(map.values()).reverse();
+  if (parcelId) list = list.filter((a) => a.parcelId === parcelId);
   return list;
 }

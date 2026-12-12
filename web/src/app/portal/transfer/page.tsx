@@ -167,16 +167,24 @@ function TransferContent() {
                 exit={{ opacity: 0 }}
                 className="gov-card-elevated p-6 md:p-8"
               >
-                <div className="flex items-center justify-between mb-4">
+                <div className="flex items-center justify-between mb-4 flex-wrap gap-2">
                   <p className="metric-label">{t.step1SelectParcel}</p>
-                  <button
-                    type="button"
-                    onClick={handleResetDemo}
-                    disabled={resetting}
-                    className="text-xs text-gov-blue hover:underline font-medium disabled:opacity-40"
-                  >
-                    {resetting ? t.resetting : t.resetDemoParcels}
-                  </button>
+                  <div className="flex items-center gap-4">
+                    <Link
+                      href="/portal/agreement"
+                      className="text-xs text-gov-blue hover:underline font-semibold"
+                    >
+                      Installment Sale Agreement &amp; Milestones →
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={handleResetDemo}
+                      disabled={resetting}
+                      className="text-xs text-gov-blue hover:underline font-medium disabled:opacity-40"
+                    >
+                      {resetting ? t.resetting : t.resetDemoParcels}
+                    </button>
+                  </div>
                 </div>
                 <label className="metric-label" htmlFor="parcel-id">{t.parcelIdLabel}</label>
                 <input

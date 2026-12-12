@@ -58,6 +58,13 @@ export default function HomePage() {
     { href: "/portal/transfer", icon: FileSearch, title: t.transferPageTitle, desc: t.tileTransferDesc, hindi: "हस्तांतरण" },
     { href: "/portal/approvals", icon: Users, title: t.approvalsPageTitle, desc: t.tileApprovalsDesc, hindi: "खरीदार अनुमोदन" },
     {
+      href: "/portal/agreement",
+      icon: FileSearch,
+      title: "Sale Agreement & Milestones",
+      desc: "Advance + installment payment tracking, non-confiscatory dispute pause & legal final transfer",
+      hindi: "विक्रय अनुबंध एवं किश्तें",
+    },
+    {
       href: "/portal/grievance",
       icon: Scale,
       title: "Land Grievance Portal",

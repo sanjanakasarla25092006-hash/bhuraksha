@@ -2,7 +2,7 @@ import QRCode from "qrcode";
 import { getHistory } from "./chain";
 import { DEMO_PARCELS } from "./data";
 import { prisma } from "./db";
-import { buildHeirsForParcel, getParcelSecurityState, mergeParcelWithMeta } from "./seed";
+import { buildHeirsForParcel, getParcelSecurityState, getSaleAgreements, mergeParcelWithMeta } from "./seed";
 import { formatULPIN } from "./utils";
 
 function esc(value: string): string {
@@ -33,7 +33,7 @@ export async function generateCertificateHtml(
   const parcel = await mergeParcelWithMeta(parcelId);
   if (!parcel) return null;
 
-  const [history, sec, users, latestCompleted, latestAny] = await Promise.all([
+  const [history, sec, users, latestCompleted, latestAny, agreements] = await Promise.all([
     getHistory(parcelId),
     getParcelSecurityState(),
     prisma.user.findMany(),
@@ -45,7 +45,9 @@ export async function generateCertificateHtml(
       where: { parcelId },
       orderBy: { createdAt: "desc" },
     }),
+    getSaleAgreements(parcelId),
   ]);
+  const latestAgreement = agreements[0];
 
   const transfer = latestCompleted ?? latestAny;
   const userMap = new Map(users.map((u) => [u.wallet.toLowerCase(), u.name]));
@@ -246,6 +248,11 @@ export async function generateCertificateHtml(
         ${
           escrow
             ? `<tr><td class="k">Smart Escrow &amp; Valuation</td><td>Declared Price: <strong>₹${escrow.declaredPrice.toLocaleString("en-IN")}</strong> (Govt Circle Rate Est.: ₹${escrow.circleRateTotal.toLocaleString("en-IN")}) · Stamp Duty: ₹${escrow.stampDuty.toLocaleString("en-IN")} · Reg. Fee: ₹${escrow.registrationFee.toLocaleString("en-IN")} · <strong>${escrow.active ? "LOCKED IN SMART ESCROW" : "SETTLED"}</strong></td></tr>`
+            : ""
+        }
+        ${
+          latestAgreement
+            ? `<tr><td class="k">Sale Agreement &amp; Milestones</td><td><strong>${esc(latestAgreement.agreementId)}</strong> (${esc(latestAgreement.status)}) · Paid ₹${latestAgreement.paidTotal.toLocaleString("en-IN")} / ₹${latestAgreement.totalPrice.toLocaleString("en-IN")} · Outstanding: ₹${latestAgreement.outstandingBalance.toLocaleString("en-IN")}</td></tr>`
             : ""
         }
         <tr><td class="k">Registry Status</td><td>${esc(parcel.status)} · Transfer Record: ${transfer ? `#${transfer.id} (${esc(transfer.status)})` : "Original Registration"}</td></tr>

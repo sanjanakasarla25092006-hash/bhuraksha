@@ -209,6 +209,57 @@ export interface InheritanceRequest {
   updatedAt: string;
 }
 
+export type InstallmentStatus = "Pending" | "Paid" | "Delayed" | "Missed";
+
+export type AgreementStatus =
+  | "DraftAgreement"
+  | "RegisteredActive"
+  | "PaymentDelayed"
+  | "PaymentMissed"
+  | "DisputePaused"
+  | "CancelledWithRefund"
+  | "ReadyForFinalDeed"
+  | "Completed";
+
+export interface PaymentInstallment {
+  index: number;
+  label: string;
+  amount: number;
+  dueDate: string;
+  status: InstallmentStatus;
+  txRef?: string;
+  paidAt?: string;
+  confirmedBySeller?: boolean;
+}
+
+export interface SaleAgreement {
+  agreementId: string;
+  parcelId: number;
+  sellerWallet: string;
+  buyerWallet: string;
+  sellerName: string;
+  buyerName: string;
+  totalPrice: number;
+  advanceAmount: number;
+  installmentCount: number;
+  installmentAmount: number;
+  cancellationTerms: string;
+  agreementRegNo?: string;
+  agreementDocHash?: string;
+  sellerSigned: boolean;
+  buyerSigned: boolean;
+  installments: PaymentInstallment[];
+  paidTotal: number;
+  outstandingBalance: number;
+  status: AgreementStatus;
+  pauseReason?: string;
+  refundAmount?: number;
+  lastEventNote?: string;
+  txHash?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ApiSuccess<T> {
   ok: true;
   data: T;

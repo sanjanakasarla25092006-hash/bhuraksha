@@ -50,6 +50,7 @@ export function Navbar() {
   const CITIZEN_LINKS = [
     { href: "/portal/parcels", label: t.linkMyParcels },
     { href: "/portal/transfer", label: t.linkTransfer },
+    { href: "/portal/agreement", label: "Sale Agreement" },
     { href: "/portal/approvals", label: t.linkApprovals },
     { href: "/portal/grievance", label: "Land Grievance" },
     { href: "/portal/inheritance", label: "Inheritance (Warasat)" },
