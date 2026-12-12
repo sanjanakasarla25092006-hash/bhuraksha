@@ -147,6 +147,12 @@ export default function VerifyByIdPage() {
                   <Link href={`/portal/transfer?parcelId=${parcel.id}`} className="gov-btn-secondary text-sm">
                     {t.initiateTransferBtn}
                   </Link>
+                  <Link href="/portal/grievance" className="gov-btn-outline text-sm">
+                    Report Grievance / Dispute
+                  </Link>
+                  <Link href="/portal/inheritance" className="gov-btn-outline text-sm">
+                    Inheritance Mutation
+                  </Link>
                   <button
                     type="button"
                     onClick={() => {

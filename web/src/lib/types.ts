@@ -163,6 +163,52 @@ export interface TimelineEvent {
   reason?: string;
 }
 
+export type GrievanceCategory =
+  | "FRAUDULENT_REGISTRATION"
+  | "OWNERSHIP_ERROR"
+  | "BOUNDARY_DISPUTE";
+export type GrievanceStatus = "Submitted" | "UnderReview" | "Resolved" | "Rejected";
+
+export interface GrievanceTicket {
+  complaintId: string;
+  parcelId: number;
+  category: GrievanceCategory;
+  complainantName: string;
+  complainantPhone: string;
+  description: string;
+  evidenceUrl?: string;
+  evidenceSha256?: string;
+  status: GrievanceStatus;
+  registrarResponse?: string;
+  respondedBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type InheritanceStatus = "PendingRegistrar" | "Approved" | "Rejected";
+
+export interface InheritanceRequest {
+  requestId: string;
+  parcelId: number;
+  deceasedOwnerName: string;
+  deceasedOwnerWallet: string;
+  heirName: string;
+  heirRelation: string;
+  heirWallet: string;
+  heirAadhaarMasked: string;
+  deathCertNumber: string;
+  deathCertUrl?: string;
+  deathCertHash?: string;
+  legalHeirCertUrl?: string;
+  legalHeirCertHash?: string;
+  biometricProof?: PartyProof;
+  status: InheritanceStatus;
+  registrarRemarks?: string;
+  txHash?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ApiSuccess<T> {
   ok: true;
   data: T;

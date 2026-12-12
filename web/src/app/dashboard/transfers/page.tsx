@@ -11,7 +11,7 @@ import { CoHeirConsentCard } from "@/components/CoHeirConsentCard";
 import { bhumiApi } from "@/lib/api-client";
 import { DEMO_WALLETS } from "@/lib/demo-constants";
 import { useLanguage } from "@/lib/i18n";
-import type { TransferRequest, AiReport, Parcel } from "@/lib/types";
+import type { TransferRequest, AiReport, Parcel, InheritanceRequest } from "@/lib/types";
 import { shortenAddress } from "@/lib/wallet";
 
 const STATUS_BADGE: Record<string, string> = {
@@ -24,13 +24,16 @@ const STATUS_BADGE: Record<string, string> = {
 export default function DashboardTransfersPage() {
   const { t } = useLanguage();
   const [transfers, setTransfers] = useState<TransferRequest[]>([]);
+  const [inheritances, setInheritances] = useState<InheritanceRequest[]>([]);
   const [parcelsMap, setParcelsMap] = useState<Record<number, Parcel>>({});
   const [reports, setReports] = useState<Record<number, AiReport>>({});
   const [finalizedHashes, setFinalizedHashes] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState<number | null>(null);
+  const [inhBusy, setInhBusy] = useState<string | null>(null);
 
   const load = () => {
     bhumiApi.getTransfers(DEMO_WALLETS.registrar, "REGISTRAR").then(setTransfers).catch(() => {});
+    bhumiApi.getInheritances().then(setInheritances).catch(() => {});
     bhumiApi
       .getParcels()
       .then((list) => {
@@ -39,6 +42,18 @@ export default function DashboardTransfersPage() {
         setParcelsMap(map);
       })
       .catch(() => {});
+  };
+
+  const decideInheritance = async (requestId: string, decision: "Approved" | "Rejected") => {
+    setInhBusy(requestId);
+    try {
+      await bhumiApi.approveInheritance({ requestId, decision });
+      load();
+    } catch (e) {
+      alert(e instanceof Error ? e.message : "Inheritance approval failed");
+    } finally {
+      setInhBusy(null);
+    }
   };
 
   useEffect(() => {
@@ -278,6 +293,81 @@ export default function DashboardTransfersPage() {
               </div>
             </div>
           ))}
+
+          {/* Digital Inheritance (Warasat) Registrar Approvals */}
+          <div className="pt-6 border-t border-gov-border space-y-4">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <h2 className="gov-section-title">Digital Inheritance Mutation Queue (Warasat)</h2>
+              <Link href="/portal/grievance" className="text-xs font-semibold text-gov-blue hover:underline">
+                Open Grievance Registrar Desk →
+              </Link>
+            </div>
+            {inheritances.length === 0 && (
+              <p className="text-sm text-gov-muted">No inheritance mutation requests queued.</p>
+            )}
+            {inheritances.map((r) => (
+              <div key={r.requestId} className="gov-card p-5 border border-slate-200 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <p className="font-mono font-bold text-gov-blue">
+                      {r.requestId} · {t.parcelWord} #{r.parcelId}
+                    </p>
+                    <p className="text-sm text-gov-navy mt-0.5">
+                      Deceased: <strong>{r.deceasedOwnerName}</strong> → Legal Heir:{" "}
+                      <strong>{r.heirName}</strong> ({r.heirRelation})
+                    </p>
+                    <p className="text-xs font-mono text-gov-muted mt-0.5">
+                      Death Cert: {r.deathCertNumber} · Heir Wallet: {shortenAddress(r.heirWallet)}
+                    </p>
+                  </div>
+                  <span
+                    className={`text-xs font-semibold px-2.5 py-1 rounded border ${
+                      r.status === "Approved"
+                        ? "bg-green-100 text-gov-green border-green-200"
+                        : r.status === "Rejected"
+                        ? "bg-red-100 text-red-700 border-red-200"
+                        : "bg-blue-100 text-blue-800 border-blue-200"
+                    }`}
+                  >
+                    {r.status}
+                  </span>
+                </div>
+
+                {r.biometricProof && (
+                  <p className="text-xs text-gov-green font-semibold">
+                    Heir e-KYC Proof: {r.biometricProof.label} ({r.biometricProof.signerName})
+                  </p>
+                )}
+
+                {r.registrarRemarks && (
+                  <p className="text-xs bg-slate-50 border border-slate-200 p-2 rounded text-gov-navy">
+                    {r.registrarRemarks} {r.txHash ? `· Tx: ${r.txHash}` : ""}
+                  </p>
+                )}
+
+                {r.status === "PendingRegistrar" && (
+                  <div className="flex gap-2 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => decideInheritance(r.requestId, "Approved")}
+                      disabled={inhBusy === r.requestId}
+                      className="gov-btn-primary text-xs disabled:opacity-40"
+                    >
+                      {inhBusy === r.requestId ? "Mutating…" : "Approve & Mutate Ownership"}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => decideInheritance(r.requestId, "Rejected")}
+                      disabled={inhBusy === r.requestId}
+                      className="px-3 py-1.5 bg-red-100 text-red-700 hover:bg-red-200 rounded-md font-semibold text-xs disabled:opacity-40"
+                    >
+                      Reject
+                    </button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
         </div>
       </main>
       <Footer />

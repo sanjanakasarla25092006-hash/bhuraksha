@@ -57,6 +57,20 @@ export default function HomePage() {
     { href: "/portal/parcels", icon: MapPin, title: t.linkMyParcels, desc: t.tileMyParcelsDesc, hindi: "मेरे पार्सल" },
     { href: "/portal/transfer", icon: FileSearch, title: t.transferPageTitle, desc: t.tileTransferDesc, hindi: "हस्तांतरण" },
     { href: "/portal/approvals", icon: Users, title: t.approvalsPageTitle, desc: t.tileApprovalsDesc, hindi: "खरीदार अनुमोदन" },
+    {
+      href: "/portal/grievance",
+      icon: Scale,
+      title: "Land Grievance Portal",
+      desc: "Report fraud, ownership errors & boundary disputes with Complaint ID tracking",
+      hindi: "भूमि शिकायत पोर्टल",
+    },
+    {
+      href: "/portal/inheritance",
+      icon: Users,
+      title: "Digital Inheritance",
+      desc: "Legal heir succession mutation with death cert & Registrar approval",
+      hindi: "विरासत नामांतरण",
+    },
   ];
 
   const INSTITUTIONAL_PORTALS = [
@@ -187,7 +201,7 @@ export default function HomePage() {
               <p className="text-gov-muted mb-8 pl-5">{t.citizenSub}</p>
             </FadeIn>
 
-            <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
               {CITIZEN_SERVICES.map((service, i) => (
                 <FadeIn key={service.href} delay={i * 0.05}>
                   <Link href={service.href} className="gov-service-tile group block h-full">

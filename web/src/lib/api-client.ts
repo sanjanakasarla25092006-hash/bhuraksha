@@ -8,6 +8,11 @@ import type {
   ParcelMeta,
   OwnerAlert,
   VerificationMethod,
+  GrievanceTicket,
+  GrievanceCategory,
+  GrievanceStatus,
+  InheritanceRequest,
+  PartyProof,
 } from "./types";
 import type { DocForensicSignals } from "./doc-forensics";
 
@@ -113,6 +118,57 @@ export const bhumiApi = {
     if (parcelId) params.set("parcelId", String(parcelId));
     return api<OwnerAlert[]>(`/api/bhumi?${params}`);
   },
+
+  getGrievances: (filters?: { complaintId?: string; parcelId?: number }) => {
+    const params = new URLSearchParams({ op: "grievances" });
+    if (filters?.complaintId) params.set("complaintId", filters.complaintId);
+    if (filters?.parcelId) params.set("parcelId", String(filters.parcelId));
+    return api<GrievanceTicket[]>(`/api/bhumi?${params}`);
+  },
+
+  submitGrievance: (body: {
+    parcelId: number;
+    category: GrievanceCategory;
+    complainantName: string;
+    complainantPhone: string;
+    description: string;
+    evidenceUrl?: string;
+    evidenceSha256?: string;
+  }) => postOp<GrievanceTicket>("submitGrievance", body),
+
+  respondGrievance: (body: {
+    complaintId: string;
+    status: GrievanceStatus;
+    registrarResponse: string;
+    respondedBy?: string;
+  }) => postOp<GrievanceTicket>("respondGrievance", body),
+
+  getInheritances: (parcelId?: number) => {
+    const params = new URLSearchParams({ op: "inheritances" });
+    if (parcelId) params.set("parcelId", String(parcelId));
+    return api<InheritanceRequest[]>(`/api/bhumi?${params}`);
+  },
+
+  submitInheritance: (body: {
+    parcelId: number;
+    deceasedOwnerName: string;
+    heirName: string;
+    heirRelation: string;
+    heirWallet: string;
+    heirAadhaarMasked?: string;
+    deathCertNumber: string;
+    deathCertUrl?: string;
+    deathCertHash?: string;
+    legalHeirCertUrl?: string;
+    legalHeirCertHash?: string;
+    biometricProof?: PartyProof | null;
+  }) => postOp<InheritanceRequest>("submitInheritance", body),
+
+  approveInheritance: (body: {
+    requestId: string;
+    decision: "Approved" | "Rejected";
+    registrarRemarks?: string;
+  }) => postOp<InheritanceRequest>("approveInheritance", body),
 
   uploadDocument: async (file: File, parcelId?: number) => {
     const form = new FormData();

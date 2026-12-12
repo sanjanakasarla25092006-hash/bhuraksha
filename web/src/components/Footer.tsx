@@ -26,6 +26,8 @@ export function Footer() {
               { label: t.linkMyParcels, href: "/portal/parcels" },
               { label: t.transferPageTitle, href: "/portal/transfer" },
               { label: t.approvalsPageTitle, href: "/portal/approvals" },
+              { label: "Grievance Portal", href: "/portal/grievance" },
+              { label: "Digital Inheritance", href: "/portal/inheritance" },
             ].map((l) => (
               <Link
                 key={l.href}

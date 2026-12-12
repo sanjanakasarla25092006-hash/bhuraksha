@@ -10,6 +10,11 @@ import type {
   OwnerFreezeInfo,
   PartyProof,
   VerificationMethod,
+  GrievanceTicket,
+  GrievanceCategory,
+  GrievanceStatus,
+  InheritanceRequest,
+  InheritanceStatus,
 } from "./types";
 
 const SEED_PARCELS = [
@@ -174,6 +179,60 @@ export async function seedDatabase(): Promise<void> {
       },
     });
   }
+
+  await seedGrievanceAndInheritanceDefaults();
+}
+
+async function seedGrievanceAndInheritanceDefaults(): Promise<void> {
+  const existingGrv = await prisma.auditLog.findFirst({
+    where: { target: "GRV-2026-101", action: "GRIEVANCE_CREATE" },
+  });
+  if (!existingGrv) {
+    await prisma.auditLog.create({
+      data: {
+        actor: "Ramesh Goud",
+        action: "GRIEVANCE_CREATE",
+        target: "GRV-2026-101",
+        meta: JSON.stringify({
+          complaintId: "GRV-2026-101",
+          parcelId: 1,
+          category: "BOUNDARY_DISPUTE",
+          complainantName: "Ramesh Goud",
+          complainantPhone: "+91 98480 22410",
+          description:
+            "East canal boundary bund shifted ~6 ft towards Survey No. 142/2A during adjacent leveling.",
+          status: "UnderReview",
+          registrarResponse: "Mandal Surveyor inspection scheduled with DGPS boundary check.",
+          respondedBy: "Registrar Rao",
+        }),
+      },
+    });
+  }
+
+  const existingInh = await prisma.auditLog.findFirst({
+    where: { target: "INH-2026-101", action: "INHERITANCE_CREATE" },
+  });
+  if (!existingInh) {
+    await prisma.auditLog.create({
+      data: {
+        actor: DEMO_WALLETS.buyer.toLowerCase(),
+        action: "INHERITANCE_CREATE",
+        target: "INH-2026-101",
+        meta: JSON.stringify({
+          requestId: "INH-2026-101",
+          parcelId: 3,
+          deceasedOwnerName: "Lakshmi Devi (Late)",
+          deceasedOwnerWallet: DEMO_WALLETS.owner3.toLowerCase(),
+          heirName: "Kiran Rao",
+          heirRelation: "Son (Class-I Legal Heir)",
+          heirWallet: DEMO_WALLETS.buyer.toLowerCase(),
+          heirAadhaarMasked: "XXXX-XXXX-8492",
+          deathCertNumber: "DC-TS-2026-004912",
+          status: "PendingRegistrar",
+        }),
+      },
+    });
+  }
 }
 
 export async function findParcelIdByUlpin(ulpin: string): Promise<number | null> {
@@ -209,7 +268,11 @@ let seeded = false;
 export async function ensureSeeded(): Promise<void> {
   if (seeded) return;
   const count = await prisma.parcelMeta.count();
-  if (count === 0) await seedDatabase();
+  if (count === 0) {
+    await seedDatabase();
+  } else {
+    await seedGrievanceAndInheritanceDefaults();
+  }
   seeded = true;
 }
 
@@ -233,6 +296,10 @@ export async function resetDatabase(): Promise<void> {
     "ESCROW_RELEASE",
     "ALERT_DISPATCH",
     "PARTY_SIGN",
+    "GRIEVANCE_CREATE",
+    "GRIEVANCE_UPDATE",
+    "INHERITANCE_CREATE",
+    "INHERITANCE_UPDATE",
   ]) {
     await prisma.auditLog.deleteMany({ where: { action } });
   }
@@ -425,4 +492,111 @@ export async function dispatchOwnerAlert(
       meta: JSON.stringify({ channel, phone, severity, message }),
     },
   });
+}
+
+export async function getGrievances(filters?: {
+  complaintId?: string;
+  parcelId?: number;
+}): Promise<GrievanceTicket[]> {
+  const logs = await prisma.auditLog.findMany({
+    where: { action: { in: ["GRIEVANCE_CREATE", "GRIEVANCE_UPDATE"] } },
+    orderBy: { createdAt: "asc" },
+  });
+  const map = new Map<string, GrievanceTicket>();
+  for (const log of logs) {
+    const parsed = safeParseMeta(log.meta);
+    const cid = String(parsed.complaintId || log.target || "").trim();
+    if (!cid) continue;
+    const ts =
+      log.createdAt instanceof Date ? log.createdAt.toISOString() : String(log.createdAt);
+    if (log.action === "GRIEVANCE_CREATE") {
+      map.set(cid, {
+        complaintId: cid,
+        parcelId: Number(parsed.parcelId || 1),
+        category: (parsed.category as GrievanceCategory) || "BOUNDARY_DISPUTE",
+        complainantName: String(parsed.complainantName || log.actor || "Citizen"),
+        complainantPhone: String(parsed.complainantPhone || "+91 98480 22410"),
+        description: String(parsed.description || ""),
+        evidenceUrl: parsed.evidenceUrl ? String(parsed.evidenceUrl) : undefined,
+        evidenceSha256: parsed.evidenceSha256 ? String(parsed.evidenceSha256) : undefined,
+        status: (parsed.status as GrievanceStatus) || "Submitted",
+        registrarResponse: parsed.registrarResponse ? String(parsed.registrarResponse) : undefined,
+        respondedBy: parsed.respondedBy ? String(parsed.respondedBy) : undefined,
+        createdAt: ts,
+        updatedAt: ts,
+      });
+    } else if (log.action === "GRIEVANCE_UPDATE" && map.has(cid)) {
+      const prev = map.get(cid)!;
+      map.set(cid, {
+        ...prev,
+        status: (parsed.status as GrievanceStatus) || prev.status,
+        registrarResponse: parsed.registrarResponse
+          ? String(parsed.registrarResponse)
+          : prev.registrarResponse,
+        respondedBy: parsed.respondedBy ? String(parsed.respondedBy) : prev.respondedBy,
+        updatedAt: ts,
+      });
+    }
+  }
+  let list = Array.from(map.values()).reverse();
+  if (filters?.complaintId) {
+    const q = filters.complaintId.trim().toLowerCase();
+    list = list.filter((g) => g.complaintId.toLowerCase() === q);
+  }
+  if (filters?.parcelId) {
+    list = list.filter((g) => g.parcelId === filters.parcelId);
+  }
+  return list;
+}
+
+export async function getInheritanceRequests(parcelId?: number): Promise<InheritanceRequest[]> {
+  const logs = await prisma.auditLog.findMany({
+    where: { action: { in: ["INHERITANCE_CREATE", "INHERITANCE_UPDATE"] } },
+    orderBy: { createdAt: "asc" },
+  });
+  const map = new Map<string, InheritanceRequest>();
+  for (const log of logs) {
+    const parsed = safeParseMeta(log.meta);
+    const rid = String(parsed.requestId || log.target || "").trim();
+    if (!rid) continue;
+    const ts =
+      log.createdAt instanceof Date ? log.createdAt.toISOString() : String(log.createdAt);
+    if (log.action === "INHERITANCE_CREATE") {
+      map.set(rid, {
+        requestId: rid,
+        parcelId: Number(parsed.parcelId || 1),
+        deceasedOwnerName: String(parsed.deceasedOwnerName || "Registered Owner (Late)"),
+        deceasedOwnerWallet: String(parsed.deceasedOwnerWallet || ""),
+        heirName: String(parsed.heirName || "Legal Heir"),
+        heirRelation: String(parsed.heirRelation || "Class-I Legal Heir"),
+        heirWallet: String(parsed.heirWallet || ""),
+        heirAadhaarMasked: String(parsed.heirAadhaarMasked || "XXXX-XXXX-0000"),
+        deathCertNumber: String(parsed.deathCertNumber || "DC-2026-0001"),
+        deathCertUrl: parsed.deathCertUrl ? String(parsed.deathCertUrl) : undefined,
+        deathCertHash: parsed.deathCertHash ? String(parsed.deathCertHash) : undefined,
+        legalHeirCertUrl: parsed.legalHeirCertUrl ? String(parsed.legalHeirCertUrl) : undefined,
+        legalHeirCertHash: parsed.legalHeirCertHash ? String(parsed.legalHeirCertHash) : undefined,
+        biometricProof: parsed.biometricProof as PartyProof | undefined,
+        status: (parsed.status as InheritanceStatus) || "PendingRegistrar",
+        registrarRemarks: parsed.registrarRemarks ? String(parsed.registrarRemarks) : undefined,
+        txHash: parsed.txHash ? String(parsed.txHash) : undefined,
+        createdAt: ts,
+        updatedAt: ts,
+      });
+    } else if (log.action === "INHERITANCE_UPDATE" && map.has(rid)) {
+      const prev = map.get(rid)!;
+      map.set(rid, {
+        ...prev,
+        status: (parsed.status as InheritanceStatus) || prev.status,
+        registrarRemarks: parsed.registrarRemarks
+          ? String(parsed.registrarRemarks)
+          : prev.registrarRemarks,
+        txHash: parsed.txHash ? String(parsed.txHash) : prev.txHash,
+        updatedAt: ts,
+      });
+    }
+  }
+  let list = Array.from(map.values()).reverse();
+  if (parcelId) list = list.filter((r) => r.parcelId === parcelId);
+  return list;
 }

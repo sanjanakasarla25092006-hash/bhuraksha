@@ -7,6 +7,8 @@ import {
   dispatchOwnerAlert,
   ensureSeeded,
   findParcelIdByUlpin,
+  getGrievances,
+  getInheritanceRequests,
   getOwnerAlerts,
   getParcelSecurityState,
   mergeParcelWithMeta,
@@ -165,6 +167,20 @@ export async function GET(req: NextRequest) {
         const pidParam = searchParams.get("parcelId");
         const alerts = await getOwnerAlerts(pidParam ? Number(pidParam) : undefined);
         return ok(alerts);
+      }
+      case "grievances": {
+        const complaintId = searchParams.get("complaintId") ?? undefined;
+        const pidParam = searchParams.get("parcelId");
+        const list = await getGrievances({
+          complaintId,
+          parcelId: pidParam ? Number(pidParam) : undefined,
+        });
+        return ok(list);
+      }
+      case "inheritances": {
+        const pidParam = searchParams.get("parcelId");
+        const list = await getInheritanceRequests(pidParam ? Number(pidParam) : undefined);
+        return ok(list);
       }
       case "chainMode": {
         const available = await sim.isChainAvailable();
@@ -791,6 +807,205 @@ export async function POST(req: NextRequest) {
           "INFO"
         );
         return ok({ parcelId, heirName, method, signed: true });
+      }
+
+      case "submitGrievance": {
+        const parcelId = Number(body.parcelId || 1);
+        const category = String(body.category || "BOUNDARY_DISPUTE");
+        const complainantName = String(body.complainantName || "").trim();
+        const complainantPhone = String(body.complainantPhone || "+91 98480 22410").trim();
+        const description = String(body.description || "").trim();
+        if (!complainantName || !description) {
+          return fail("complainantName and description are required");
+        }
+        const existing = await getGrievances();
+        const complaintId = `GRV-2026-${101 + existing.length}`;
+        await logAudit(
+          complainantName,
+          "GRIEVANCE_CREATE",
+          complaintId,
+          JSON.stringify({
+            complaintId,
+            parcelId,
+            category,
+            complainantName,
+            complainantPhone,
+            description,
+            evidenceUrl: body.evidenceUrl || undefined,
+            evidenceSha256: body.evidenceSha256 || undefined,
+            status: "Submitted",
+          })
+        );
+        if (category === "FRAUDULENT_REGISTRATION" || category === "BOUNDARY_DISPUTE") {
+          await prisma.fraudAlert.create({
+            data: {
+              parcelId,
+              type: category === "FRAUDULENT_REGISTRATION" ? "FORGED_DOC" : "BOUNDARY_OVERLAP",
+              severity: "MED",
+              detail: `Citizen Grievance ${complaintId}: ${description.slice(0, 120)}`,
+            },
+          });
+        }
+        await dispatchOwnerAlert(
+          parcelId,
+          `Grievance ${complaintId} filed on Parcel #${parcelId} (${category.replace(/_/g, " ")}).`,
+          "ALERT"
+        );
+        const [created] = await getGrievances({ complaintId });
+        return ok(created);
+      }
+
+      case "respondGrievance": {
+        const complaintId = String(body.complaintId || "").trim();
+        const status = String(body.status || "UnderReview");
+        const registrarResponse = String(body.registrarResponse || "").trim();
+        const respondedBy = String(body.respondedBy || "Registrar Rao").trim();
+        if (!complaintId || !registrarResponse) {
+          return fail("complaintId and registrarResponse are required");
+        }
+        const existing = await getGrievances({ complaintId });
+        if (existing.length === 0) return fail(`Complaint ${complaintId} not found`, 404);
+        await logAudit(
+          respondedBy,
+          "GRIEVANCE_UPDATE",
+          complaintId,
+          JSON.stringify({
+            complaintId,
+            status,
+            registrarResponse,
+            respondedBy,
+          })
+        );
+        await dispatchOwnerAlert(
+          existing[0].parcelId,
+          `Grievance ${complaintId} updated to ${status} by ${respondedBy}: ${registrarResponse.slice(0, 90)}`,
+          status === "Resolved" ? "INFO" : "ALERT"
+        );
+        const [updated] = await getGrievances({ complaintId });
+        return ok(updated);
+      }
+
+      case "submitInheritance": {
+        const parcelId = Number(body.parcelId || 1);
+        const heirName = String(body.heirName || "").trim();
+        const heirRelation = String(body.heirRelation || "Class-I Legal Heir").trim();
+        const heirWallet = String(body.heirWallet || "").trim();
+        const deceasedOwnerName = String(body.deceasedOwnerName || "Registered Owner (Late)").trim();
+        const deathCertNumber = String(body.deathCertNumber || "").trim();
+        if (!heirName || !heirWallet || !deathCertNumber) {
+          return fail("heirName, heirWallet, and deathCertNumber are required");
+        }
+        const p = await mergeParcelWithMeta(parcelId);
+        if (!p) return fail("Parcel not found", 404);
+        const existing = await getInheritanceRequests();
+        const requestId = `INH-2026-${101 + existing.length}`;
+        await logAudit(
+          heirWallet.toLowerCase(),
+          "INHERITANCE_CREATE",
+          requestId,
+          JSON.stringify({
+            requestId,
+            parcelId,
+            deceasedOwnerName,
+            deceasedOwnerWallet: p.owner,
+            heirName,
+            heirRelation,
+            heirWallet: heirWallet.toLowerCase(),
+            heirAadhaarMasked: String(body.heirAadhaarMasked || "XXXX-XXXX-4910"),
+            deathCertNumber,
+            deathCertUrl: body.deathCertUrl || undefined,
+            deathCertHash: body.deathCertHash || undefined,
+            legalHeirCertUrl: body.legalHeirCertUrl || undefined,
+            legalHeirCertHash: body.legalHeirCertHash || undefined,
+            biometricProof: body.biometricProof || undefined,
+            status: "PendingRegistrar",
+          })
+        );
+        await dispatchOwnerAlert(
+          parcelId,
+          `Inheritance Mutation ${requestId} submitted on Parcel #${parcelId} by Legal Heir ${heirName} (${heirRelation}).`,
+          "ALERT"
+        );
+        const list = await getInheritanceRequests(parcelId);
+        return ok(list.find((r) => r.requestId === requestId) ?? list[0]);
+      }
+
+      case "approveInheritance": {
+        const requestId = String(body.requestId || "").trim();
+        const decision = body.decision === "Rejected" ? "Rejected" : "Approved";
+        const registrarRemarks = String(
+          body.registrarRemarks ||
+            (decision === "Approved"
+              ? "Death Certificate & Legal Heir KYC verified. Ownership mutated under Succession Act."
+              : "Insufficient legal heir documentation.")
+        ).trim();
+        if (!requestId) return fail("requestId is required");
+        const all = await getInheritanceRequests();
+        const reqItem = all.find((r) => r.requestId === requestId);
+        if (!reqItem) return fail("Inheritance request not found", 404);
+        if (reqItem.status !== "PendingRegistrar") {
+          return fail(`Request ${requestId} is already ${reqItem.status}`, 400);
+        }
+
+        let txHash: string | undefined;
+        if (decision === "Approved") {
+          const mut = await sim.simInheritanceMutation({
+            parcelId: reqItem.parcelId,
+            heirWallet: reqItem.heirWallet,
+            newDocumentHash: reqItem.legalHeirCertHash || reqItem.deathCertHash,
+          });
+          txHash = mut.txHash;
+          await prisma.parcelMeta.update({
+            where: { id: reqItem.parcelId },
+            data: { ownerWallet: reqItem.heirWallet.toLowerCase() },
+          });
+          await prisma.user.upsert({
+            where: { wallet: reqItem.heirWallet.toLowerCase() },
+            create: {
+              wallet: reqItem.heirWallet.toLowerCase(),
+              name: `${reqItem.heirName} (Legal Heir)`,
+              role: "CITIZEN",
+            },
+            update: { name: `${reqItem.heirName} (Legal Heir)` },
+          });
+          await logAudit(
+            "REGISTRAR",
+            "PARTY_SIGN",
+            String(reqItem.parcelId),
+            JSON.stringify({
+              stage: "BUYER",
+              transferId: 0,
+              proof: reqItem.biometricProof ?? {
+                method: "WITNESS_OTP",
+                label: `Inheritance Mutation (${reqItem.heirRelation})`,
+                proofHash: reqItem.legalHeirCertHash || reqItem.deathCertHash || "0x" + "7".repeat(64),
+                signerName: reqItem.heirName,
+                verifiedAt: new Date().toISOString(),
+              },
+            })
+          );
+        }
+
+        await logAudit(
+          "REGISTRAR",
+          "INHERITANCE_UPDATE",
+          requestId,
+          JSON.stringify({
+            requestId,
+            status: decision,
+            registrarRemarks,
+            txHash,
+          })
+        );
+        await dispatchOwnerAlert(
+          reqItem.parcelId,
+          decision === "Approved"
+            ? `Warasat Mutation ${requestId} APPROVED on Parcel #${reqItem.parcelId}. Ownership mutated to ${reqItem.heirName}.`
+            : `Warasat Mutation ${requestId} REJECTED: ${registrarRemarks}`,
+          decision === "Approved" ? "INFO" : "ALERT"
+        );
+        const updatedList = await getInheritanceRequests(reqItem.parcelId);
+        return ok(updatedList.find((r) => r.requestId === requestId));
       }
 
       case "resolveFraud": {

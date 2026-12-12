@@ -114,6 +114,38 @@ export async function simInitiateTransfer(
   return { transferId: tid, txHash };
 }
 
+export async function simInheritanceMutation(args: {
+  parcelId: number;
+  heirWallet: string;
+  newDocumentHash?: string;
+}): Promise<{ txHash: string }> {
+  const parcel = await prisma.simParcel.findUnique({ where: { id: args.parcelId } });
+  if (!parcel) throw new Error("Parcel not found");
+  const prevOwner = parcel.ownerWallet;
+  const now = Math.floor(Date.now() / 1000);
+  const txHash = `sim-inheritance-${args.parcelId}-${now}`;
+  await prisma.simParcel.update({
+    where: { id: args.parcelId },
+    data: {
+      ownerWallet: args.heirWallet.toLowerCase(),
+      status: "Active",
+      ...(args.newDocumentHash ? { documentHash: args.newDocumentHash } : {}),
+    },
+  });
+  await prisma.chainEvent.create({
+    data: {
+      parcelId: args.parcelId,
+      type: "TRANSFERRED",
+      fromAddr: prevOwner,
+      toAddr: args.heirWallet.toLowerCase(),
+      txHash,
+      blockNum: now,
+      at: now,
+    },
+  });
+  return { txHash };
+}
+
 export async function simBuyerApprove(buyer: string, transferId: number): Promise<{ txHash: string }> {
   const t = await prisma.simTransfer.findUnique({ where: { id: transferId } });
   if (!t || t.status !== "PendingBuyer") throw new Error("Wrong state");
