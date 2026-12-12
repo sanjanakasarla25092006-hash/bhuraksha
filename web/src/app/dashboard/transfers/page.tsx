@@ -288,6 +288,12 @@ export default function DashboardTransfersPage() {
                     >
                       {t.verifyBtn} <ArrowRight className="w-3.5 h-3.5" />
                     </Link>
+                    <Link
+                      href={`/passbook?parcelId=${tItem.parcelId}`}
+                      className="gov-btn-saffron text-xs inline-flex items-center gap-1"
+                    >
+                      Digital Passbook
+                    </Link>
                   </div>
                 )}
               </div>

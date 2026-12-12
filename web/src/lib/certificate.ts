@@ -2,7 +2,7 @@ import QRCode from "qrcode";
 import { getHistory } from "./chain";
 import { DEMO_PARCELS } from "./data";
 import { prisma } from "./db";
-import { buildHeirsForParcel, getParcelSecurityState, getSaleAgreements, mergeParcelWithMeta } from "./seed";
+import { buildHeirsForParcel, getParcelSecurityState, getPassbookForParcel, getSaleAgreements, mergeParcelWithMeta } from "./seed";
 import { formatULPIN } from "./utils";
 
 function esc(value: string): string {
@@ -33,7 +33,7 @@ export async function generateCertificateHtml(
   const parcel = await mergeParcelWithMeta(parcelId);
   if (!parcel) return null;
 
-  const [history, sec, users, latestCompleted, latestAny, agreements] = await Promise.all([
+  const [history, sec, users, latestCompleted, latestAny, agreements, passbook] = await Promise.all([
     getHistory(parcelId),
     getParcelSecurityState(),
     prisma.user.findMany(),
@@ -46,6 +46,7 @@ export async function generateCertificateHtml(
       orderBy: { createdAt: "desc" },
     }),
     getSaleAgreements(parcelId),
+    getPassbookForParcel(parcelId),
   ]);
   const latestAgreement = agreements[0];
 
@@ -237,6 +238,11 @@ export async function generateCertificateHtml(
       <div class="section-title">2. Land Measurements, Farming Status &amp; Property Details</div>
       <table class="details">
         <tr><td class="k">Parcel ID / ULPIN</td><td><strong>#${parcelId}</strong> &nbsp;|&nbsp; ULPIN: <code>${esc(parcel.ulpin ? formatULPIN(parcel.ulpin) : "Pending")}</code></td></tr>
+        ${
+          passbook
+            ? `<tr><td class="k">Khata &amp; Revenue Mutation</td><td>Khata No. <strong>${esc(passbook.khataNumber)}</strong> &nbsp;|&nbsp; Passbook: <strong>${esc(passbook.passbookNumber)}</strong> &nbsp;|&nbsp; Order: <code>${esc(passbook.mutationOrderNo)}</code> (${esc(passbook.mutationStatus)})</td></tr>`
+            : ""
+        }
         <tr><td class="k">Survey Number &amp; District</td><td>Survey No. <strong>${esc(parcel.surveyNumber)}</strong> · ${esc(parcel.district)} (${lat.toFixed(4)}°N, ${lng.toFixed(4)}°E)</td></tr>
         <tr><td class="k">Schedule Boundaries (Chaturseema)</td><td><strong>North:</strong> 30 ft Panchayat Road &nbsp;|&nbsp; <strong>South:</strong> Adjacent Patta Survey &nbsp;|&nbsp; <strong>East:</strong> Feeder Canal &nbsp;|&nbsp; <strong>West:</strong> Survey Border Line</td></tr>
         <tr><td class="k">Exact Land Purchased (Feet &amp; Units)</td><td><strong>${sqFt.toLocaleString()} sq.ft</strong> &nbsp;(~${sideFt} ft × ${sideFt} ft, Perimeter ~${perimeterFt} ft) &nbsp;|&nbsp; ${sqYards.toLocaleString()} sq.yards &nbsp;|&nbsp; ${sqMeters.toLocaleString()} sq.m &nbsp;|&nbsp; ${acres} acres</td></tr>
@@ -288,7 +294,7 @@ export async function generateCertificateHtml(
           <div style="font-size:12px;font-weight:700;color:#1e3a8a;margin-bottom:6px;">SCAN TO VERIFY LIVE</div>
           <img src="${qrDataUrl}" alt="QR Scanner Code" />
           <div style="font-size:10px;color:#475569;word-break:break-all;">${esc(verifyUrl)}</div>
-          <div style="margin-top:8px;font-size:10px;color:#15803d;font-weight:700;">Admissible Digital Record • BhuRaksha</div>
+          <div style="margin-top:8px;font-size:10px;color:#15803d;font-weight:700;">Supplementary Digital Record • Official Rules Apply</div>
         </div>
       </div>
 

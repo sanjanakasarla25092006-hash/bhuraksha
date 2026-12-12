@@ -14,6 +14,7 @@ import type {
   InheritanceRequest,
   PartyProof,
   SaleAgreement,
+  PassbookRecord,
 } from "./types";
 import type { DocForensicSignals } from "./doc-forensics";
 
@@ -207,6 +208,19 @@ export const bhumiApi = {
     txRef?: string;
     reason?: string;
   }) => postOp<SaleAgreement>("agreementAction", body),
+
+  getPassbook: (parcelId: number | string) =>
+    api<PassbookRecord>(`/api/bhumi?op=passbook&id=${encodeURIComponent(String(parcelId))}`),
+
+  syncRevenueMutation: (body: {
+    parcelId: number;
+    ownerName: string;
+    previousOwnerName?: string;
+    ownerWallet?: string;
+    khataNumber?: string;
+    areaSqFt?: number;
+    revenueAuthority?: string;
+  }) => postOp<PassbookRecord>("syncRevenueMutation", body),
 
   uploadDocument: async (file: File, parcelId?: number) => {
     const form = new FormData();

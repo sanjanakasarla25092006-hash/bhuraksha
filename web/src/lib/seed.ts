@@ -18,6 +18,7 @@ import type {
   SaleAgreement,
   AgreementStatus,
   PaymentInstallment,
+  PassbookRecord,
 } from "./types";
 
 const SEED_PARCELS = [
@@ -368,6 +369,7 @@ export async function resetDatabase(): Promise<void> {
     "INHERITANCE_UPDATE",
     "AGREEMENT_CREATE",
     "AGREEMENT_UPDATE",
+    "MUTATION_SYNC",
   ]) {
     await prisma.auditLog.deleteMany({ where: { action } });
   }
@@ -755,4 +757,107 @@ export async function getSaleAgreements(parcelId?: number): Promise<SaleAgreemen
   let list = Array.from(map.values()).reverse();
   if (parcelId) list = list.filter((a) => a.parcelId === parcelId);
   return list;
+}
+
+export async function recordRevenueMutationSync(args: {
+  parcelId: number;
+  ownerName: string;
+  previousOwnerName?: string;
+  ownerWallet: string;
+  txHash: string;
+  khataNumber?: string;
+  passbookNumber?: string;
+  mutationOrderNo?: string;
+  revenueAuthority?: string;
+}) {
+  const pid = args.parcelId;
+  const khataNumber = args.khataNumber || `KHATA-${pid === 2 ? "PUN" : "MDK"}-${1040 + pid}`;
+  const passbookNumber = args.passbookNumber || `PPB-TS-2026-00${pid}81`;
+  const mutationOrderNo =
+    args.mutationOrderNo || `MUT-REV-2026-${Math.floor(1000 + Math.random() * 8999)}`;
+  await prisma.auditLog.create({
+    data: {
+      actor: args.revenueAuthority || "Tahsildar & Revenue Authority",
+      action: "MUTATION_SYNC",
+      target: String(pid),
+      meta: JSON.stringify({
+        khataNumber,
+        passbookNumber,
+        mutationOrderNo,
+        revenueAuthority: args.revenueAuthority || "Tahsildar / State Revenue Department",
+        ownerName: args.ownerName,
+        previousOwnerName: args.previousOwnerName || "",
+        ownerWallet: args.ownerWallet.toLowerCase(),
+        txHash: args.txHash,
+      }),
+    },
+  });
+}
+
+export async function getPassbookForParcel(parcelId: number): Promise<PassbookRecord | null> {
+  const parcel = await mergeParcelWithMeta(parcelId);
+  if (!parcel) return null;
+
+  const [meta, users, mutLogs, chainEvents] = await Promise.all([
+    prisma.parcelMeta.findUnique({ where: { id: parcelId } }),
+    prisma.user.findMany(),
+    prisma.auditLog.findMany({
+      where: { action: "MUTATION_SYNC", target: String(parcelId) },
+      orderBy: { createdAt: "desc" },
+    }),
+    prisma.chainEvent.findMany({
+      where: { parcelId },
+      orderBy: { id: "desc" },
+    }),
+  ]);
+
+  const userMap = new Map(users.map((u) => [u.wallet.toLowerCase(), u.name]));
+  const latestMut = mutLogs[0] ? safeParseMeta(mutLogs[0].meta) : null;
+  const latestTx = chainEvents[0]?.txHash || `sim-register-${parcelId}`;
+
+  const ownerName =
+    (latestMut?.ownerName ? String(latestMut.ownerName) : "") ||
+    userMap.get(parcel.owner.toLowerCase()) ||
+    "Verified Title Holder";
+  const previousOwnerName = latestMut?.previousOwnerName
+    ? String(latestMut.previousOwnerName)
+    : undefined;
+
+  const areaSqFt = Number(parcel.area || 0);
+  const isAgri = areaSqFt >= 2500 || parcel.district.toLowerCase().includes("medak");
+
+  return {
+    parcelId,
+    passbookNumber: String(latestMut?.passbookNumber || `PPB-TS-2026-00${parcelId}81`),
+    khataNumber: String(
+      latestMut?.khataNumber || `KHATA-${parcelId === 2 ? "PUN" : "MDK"}-${1040 + parcelId}`
+    ),
+    mutationOrderNo: String(latestMut?.mutationOrderNo || `MUT-REV-2026-00${parcelId}1`),
+    mutationStatus: "Approved & Synced",
+    revenueAuthority: String(
+      latestMut?.revenueAuthority || "Tahsildar / State Revenue Department"
+    ),
+    ownerName,
+    ownerWallet: parcel.owner,
+    previousOwnerName,
+    surveyNumber: parcel.surveyNumber,
+    district: parcel.district,
+    village: meta?.addressText || `${parcel.district} Revenue Mandal`,
+    ulpin: parcel.ulpin ?? undefined,
+    areaSqFt,
+    areaSqYards: Math.round(areaSqFt / 9),
+    areaSqM: Math.round(areaSqFt * 0.092903),
+    areaAcres: (areaSqFt / 43560).toFixed(3),
+    landClassification: isAgri
+      ? "Agricultural Patta (Dry / Irrigated)"
+      : "Non-Agricultural Residential Plot",
+    txHash: String(latestMut?.txHash || latestTx),
+    documentHash: parcel.documentHash,
+    syncedAt:
+      mutLogs[0]?.createdAt instanceof Date
+        ? mutLogs[0].createdAt.toISOString()
+        : new Date().toISOString(),
+    legalDisclaimer:
+      "Note: This digital ownership record and passbook is supplementary unless officially recognized and issued under applicable government rules.",
+  };
 }

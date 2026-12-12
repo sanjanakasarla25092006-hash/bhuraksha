@@ -144,6 +144,9 @@ export default function VerifyByIdPage() {
                   >
                     <Download className="w-4 h-4" /> {t.downloadCertificate}
                   </a>
+                  <Link href={`/passbook?parcelId=${parcel.id}`} className="gov-btn-saffron text-sm">
+                    Digital Passbook
+                  </Link>
                   <Link href={`/portal/transfer?parcelId=${parcel.id}`} className="gov-btn-secondary text-sm">
                     {t.initiateTransferBtn}
                   </Link>

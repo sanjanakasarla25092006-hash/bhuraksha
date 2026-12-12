@@ -447,6 +447,12 @@ export default function SaleAgreementPortalPage() {
                       >
                         <Download className="w-3.5 h-3.5" /> Download Land Title Certificate
                       </a>
+                      <Link
+                        href={`/passbook?parcelId=${agr.parcelId}`}
+                        className="gov-btn-saffron text-xs inline-flex items-center gap-1.5"
+                      >
+                        Open Digital Passbook →
+                      </Link>
                     </div>
                   )}
                 </div>

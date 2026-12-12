@@ -260,6 +260,31 @@ export interface SaleAgreement {
   updatedAt: string;
 }
 
+export interface PassbookRecord {
+  parcelId: number;
+  passbookNumber: string;
+  khataNumber: string;
+  mutationOrderNo: string;
+  mutationStatus: "Approved & Synced" | "Pending Mutation";
+  revenueAuthority: string;
+  ownerName: string;
+  ownerWallet: string;
+  previousOwnerName?: string;
+  surveyNumber: string;
+  district: string;
+  village: string;
+  ulpin?: string;
+  areaSqFt: number;
+  areaSqYards: number;
+  areaSqM: number;
+  areaAcres: string;
+  landClassification: string;
+  txHash: string;
+  documentHash: string;
+  syncedAt: string;
+  legalDisclaimer: string;
+}
+
 export interface ApiSuccess<T> {
   ok: true;
   data: T;

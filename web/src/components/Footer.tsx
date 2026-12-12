@@ -24,6 +24,7 @@ export function Footer() {
             {[
               { label: t.verifyBtn, href: "/verify" },
               { label: t.linkMyParcels, href: "/portal/parcels" },
+              { label: "Digital Passbook", href: "/passbook" },
               { label: t.transferPageTitle, href: "/portal/transfer" },
               { label: "Sale Agreement", href: "/portal/agreement" },
               { label: t.approvalsPageTitle, href: "/portal/approvals" },

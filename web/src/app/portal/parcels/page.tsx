@@ -199,6 +199,20 @@ export default function PortalParcelsPage() {
                   <FadeIn key={p.id} delay={i * 0.1}>
                     <div className="space-y-2">
                       <ParcelCard parcel={p} />
+                      <div className="flex gap-2">
+                        <Link
+                          href={`/passbook?parcelId=${p.id}`}
+                          className="flex-1 py-2 px-3 rounded-lg border border-gov-green text-gov-green hover:bg-green-50 text-xs font-bold text-center transition-colors"
+                        >
+                          Open Digital Passbook
+                        </Link>
+                        <Link
+                          href={`/verify/${p.id}`}
+                          className="flex-1 py-2 px-3 rounded-lg border border-gov-border text-gov-navy hover:bg-slate-100 text-xs font-bold text-center transition-colors"
+                        >
+                          Verify Parcel #{p.id}
+                        </Link>
+                      </div>
                       <button
                         type="button"
                         onClick={() => toggleFreeze(p)}

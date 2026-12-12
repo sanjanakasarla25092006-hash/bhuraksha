@@ -65,6 +65,13 @@ export default function HomePage() {
       hindi: "विक्रय अनुबंध एवं किश्तें",
     },
     {
+      href: "/passbook",
+      icon: Landmark,
+      title: "Digital Land Passbook",
+      desc: "Khata details, mutation approval sync & supplementary QR ownership passbook",
+      hindi: "डिजिटल पट्टादार पासबुक",
+    },
+    {
       href: "/portal/grievance",
       icon: Scale,
       title: "Land Grievance Portal",

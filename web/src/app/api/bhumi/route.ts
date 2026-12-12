@@ -11,8 +11,10 @@ import {
   getInheritanceRequests,
   getOwnerAlerts,
   getParcelSecurityState,
+  getPassbookForParcel,
   getSaleAgreements,
   mergeParcelWithMeta,
+  recordRevenueMutationSync,
   resetDatabase,
 } from "@/lib/seed";
 import * as sim from "@/lib/simulator";
@@ -22,6 +24,7 @@ import { logAudit } from "@/lib/audit";
 import { sha256 } from "@/lib/hash";
 import { saveDocument } from "@/lib/storage";
 import { generateCertificateHtml } from "@/lib/certificate";
+import { generatePassbookHtml } from "@/lib/passbook";
 import { extractDocForensics, type DocForensicSignals } from "@/lib/doc-forensics";
 import type { AiReport, Parcel, ParcelStatus, PaymentInstallment } from "@/lib/types";
 
@@ -187,6 +190,22 @@ export async function GET(req: NextRequest) {
         const pidParam = searchParams.get("parcelId");
         const list = await getSaleAgreements(pidParam ? Number(pidParam) : undefined);
         return ok(list);
+      }
+      case "passbook": {
+        const parcelId = parseInt(searchParams.get("id") || "1", 10);
+        const pb = await getPassbookForParcel(parcelId);
+        if (!pb) return fail("Parcel passbook not found", 404);
+        return ok(pb);
+      }
+      case "passbookPdf": {
+        const parcelId = parseInt(searchParams.get("id") || "1", 10);
+        const origin =
+          req.nextUrl.origin || process.env.NEXT_PUBLIC_APP_URL || "https://bhuraksha-n32l.vercel.app";
+        const html = await generatePassbookHtml(parcelId, origin);
+        if (!html) return fail("Parcel passbook not found", 404);
+        return new Response(html, {
+          headers: { "Content-Type": "text/html; charset=utf-8" },
+        });
       }
       case "chainMode": {
         const available = await sim.isChainAvailable();
@@ -551,6 +570,17 @@ export async function POST(req: NextRequest) {
               await prisma.parcelMeta.update({
                 where: { id: t.parcelId },
                 data: { ownerWallet: t.buyer },
+              });
+              const [buyerUser, sellerUser] = await Promise.all([
+                prisma.user.findUnique({ where: { wallet: t.buyer.toLowerCase() } }),
+                prisma.user.findUnique({ where: { wallet: t.seller.toLowerCase() } }),
+              ]);
+              await recordRevenueMutationSync({
+                parcelId: t.parcelId,
+                ownerName: buyerUser?.name || "Registered Buyer",
+                previousOwnerName: sellerUser?.name || "Previous Registered Owner",
+                ownerWallet: t.buyer,
+                txHash: result.txHash,
               });
               await logAudit(registrar, "ESCROW_RELEASE", String(t.parcelId), JSON.stringify({ status: "RELEASED_TO_SELLER" }));
               await dispatchOwnerAlert(
@@ -990,6 +1020,13 @@ export async function POST(req: NextRequest) {
               },
             })
           );
+          await recordRevenueMutationSync({
+            parcelId: reqItem.parcelId,
+            ownerName: `${reqItem.heirName} (${reqItem.heirRelation})`,
+            previousOwnerName: reqItem.deceasedOwnerName,
+            ownerWallet: reqItem.heirWallet,
+            txHash: mut.txHash,
+          });
         }
 
         await logAudit(
@@ -1350,6 +1387,13 @@ export async function POST(req: NextRequest) {
               lastEventNote: `100% milestone payment + all legal checks complete. Final Sale Deed registered & ownership transferred to ${agr.buyerName}.`,
             })
           );
+          await recordRevenueMutationSync({
+            parcelId: agr.parcelId,
+            ownerName: agr.buyerName,
+            previousOwnerName: agr.sellerName,
+            ownerWallet: agr.buyerWallet,
+            txHash: mut.txHash,
+          });
           await dispatchOwnerAlert(
             agr.parcelId,
             `FINAL TRANSFER COMPLETE (${agreementId}): Ownership of Parcel #${agr.parcelId} updated to ${agr.buyerName}.`,
@@ -1363,6 +1407,57 @@ export async function POST(req: NextRequest) {
           (a) => a.agreementId === agreementId
         );
         return ok(updated);
+      }
+
+      case "syncRevenueMutation": {
+        const parcelId = Number(body.parcelId || 1);
+        const ownerName = String(body.ownerName || "Suresh (Verified Purchaser)").trim();
+        const previousOwnerName = String(body.previousOwnerName || "Ramesh (Seller)").trim();
+        const khataNumber = body.khataNumber ? String(body.khataNumber) : undefined;
+        const revenueAuthority = body.revenueAuthority
+          ? String(body.revenueAuthority)
+          : "Mandal Revenue Officer / Tahsildar";
+        const newOwnerWallet = String(
+          body.ownerWallet || "0x3c44cdddb6a900fa2b585dd299e03d12fa4293bc"
+        ).toLowerCase();
+
+        const p = await mergeParcelWithMeta(parcelId);
+        if (!p) return fail("Parcel not found", 404);
+
+        const mut = await sim.simInheritanceMutation({
+          parcelId,
+          heirWallet: newOwnerWallet,
+        });
+        if (body.areaSqFt && Number(body.areaSqFt) > 0) {
+          const areaVal = Number(body.areaSqFt);
+          await prisma.simParcel.update({ where: { id: parcelId }, data: { area: areaVal } });
+          await prisma.parcelMeta.update({ where: { id: parcelId }, data: { area: areaVal } });
+        }
+        await prisma.parcelMeta.update({
+          where: { id: parcelId },
+          data: { ownerWallet: newOwnerWallet },
+        });
+        await prisma.user.upsert({
+          where: { wallet: newOwnerWallet },
+          create: { wallet: newOwnerWallet, name: ownerName, role: "CITIZEN" },
+          update: { name: ownerName },
+        });
+        await recordRevenueMutationSync({
+          parcelId,
+          ownerName,
+          previousOwnerName,
+          ownerWallet: newOwnerWallet,
+          txHash: mut.txHash,
+          khataNumber,
+          revenueAuthority,
+        });
+        await dispatchOwnerAlert(
+          parcelId,
+          `Revenue Mutation Approved (${revenueAuthority}): Khata updated to ${ownerName}. Digital Passbook synced.`,
+          "INFO"
+        );
+        const passbook = await getPassbookForParcel(parcelId);
+        return ok(passbook);
       }
 
       case "resolveFraud": {
