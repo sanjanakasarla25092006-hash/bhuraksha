@@ -285,6 +285,79 @@ export interface PassbookRecord {
   legalDisclaimer: string;
 }
 
+export type PaymentCategory = "SELLER_PURCHASE" | "GOV_REGISTRATION";
+
+export type PaymentStatus = "Pending" | "Processing" | "Successful" | "Failed" | "Refunded";
+
+export type SettlementStatus =
+  | "NotInitiated"
+  | "CollectedByGateway_SettlementPending"
+  | "RouteTransferInitiated"
+  | "SettledToSeller";
+
+export interface PaymentRecord {
+  paymentId: string;
+  propertyId: number;
+  transferId?: number;
+  buyerId: string;
+  sellerId?: string;
+  paymentCategory: PaymentCategory;
+  amount: number;
+  currency: "INR";
+  gatewayProvider: "RAZORPAY" | "TELANGANA_BHU_BHARATI";
+  gatewayOrderId?: string;
+  gatewayPaymentId?: string;
+  governmentChallanNumber?: string;
+  paymentMethod?: string;
+  paymentStatus: PaymentStatus;
+  settlementStatus?: SettlementStatus;
+  settlementTransferId?: string;
+  receiptUrl?: string;
+  failureReason?: string;
+  createdAt: string;
+  verifiedAt?: string;
+  updatedAt: string;
+}
+
+export interface AgreedSaleTerms {
+  propertyId: number;
+  transferId?: number;
+  sellerWallet: string;
+  buyerWallet: string;
+  agreedAmountInr: number;
+  sellerConfirmed: boolean;
+  buyerConfirmed: boolean;
+  updatedAt: string;
+}
+
+export interface GovFeeBreakdown {
+  ratesVerified: boolean;
+  status: "VERIFIED_OFFICIAL_RATES" | "GOVERNMENT_GATEWAY_INTEGRATION_PENDING";
+  portalUrl: string;
+  stampDuty: number | null;
+  transferDuty: number | null;
+  registrationFee: number | null;
+  userCharges: number | null;
+  totalPayable: number | null;
+  sourceLabel: string;
+  missingRequirements: string[];
+}
+
+export interface PaymentGatewayStatus {
+  razorpayConfigured: boolean;
+  razorpayMode: "TEST_MODE" | "LIVE_MODE" | "CREDENTIALS_MISSING";
+  razorpayKeyIdPublic: string | null;
+  razorpayWebhookConfigured: boolean;
+  razorpayRouteConfigured: boolean;
+  sellerOnboardingStatus: string;
+  govGatewayConfigured: boolean;
+  govRatesApiConfigured: boolean;
+  govPortalUrl: string;
+  govStatusLabel: "AUTHORIZED" | "Government Gateway Integration Pending";
+  missingRazorpayEnv: string[];
+  missingGovEnv: string[];
+}
+
 export interface ApiSuccess<T> {
   ok: true;
   data: T;

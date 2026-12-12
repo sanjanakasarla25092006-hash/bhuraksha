@@ -7,22 +7,30 @@ import { Navbar } from "@/components/Navbar";
 import { Footer } from "@/components/Footer";
 import { PageHeader } from "@/components/PageHeader";
 import { SignatureBiometricPad } from "@/components/SignatureBiometricPad";
+import { PaymentDashboardSection } from "@/components/PaymentDashboardSection";
 import { bhumiApi } from "@/lib/api-client";
 import { connectWallet, getAuthorizedAddress, shortenAddress } from "@/lib/wallet";
 import { DEMO_WALLETS } from "@/lib/demo-constants";
 import { useLanguage } from "@/lib/i18n";
-import type { PartyProof, TransferRequest } from "@/lib/types";
+import type { Parcel, PartyProof, TransferRequest } from "@/lib/types";
 
 export default function ApprovalsPage() {
   const { t } = useLanguage();
   const [transfers, setTransfers] = useState<TransferRequest[]>([]);
+  const [parcelsMap, setParcelsMap] = useState<Record<number, Parcel>>({});
   const [buyerProofs, setBuyerProofs] = useState<Record<number, PartyProof | null>>({});
   const [wallet, setWallet] = useState(DEMO_WALLETS.buyer);
   const [loading, setLoading] = useState<number | null>(null);
   const [receipt, setReceipt] = useState<string>("");
 
   const load = async (w: string) => {
-    const data = await bhumiApi.getTransfers(w);
+    const [data, pList] = await Promise.all([
+      bhumiApi.getTransfers(w),
+      bhumiApi.getParcels().catch(() => []),
+    ]);
+    const pMap: Record<number, Parcel> = {};
+    for (const p of pList) pMap[p.id] = p;
+    setParcelsMap(pMap);
     setTransfers(data.filter((t) => t.status === "PendingBuyer"));
   };
 
@@ -137,9 +145,14 @@ export default function ApprovalsPage() {
                 <CheckCircle2 className="w-5 h-5 shrink-0" />
                 <span>{receipt}</span>
               </div>
-              <Link href="/dashboard/transfers" className="gov-btn-primary text-xs inline-flex items-center gap-1">
-                {t.nextStepQueue} <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
+              <div className="flex flex-wrap gap-2">
+                <Link href="/payments" className="gov-btn-saffron text-xs inline-flex items-center gap-1">
+                  Pay Seller &amp; Gov Fees <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+                <Link href="/dashboard/transfers" className="gov-btn-primary text-xs inline-flex items-center gap-1">
+                  {t.nextStepQueue} <ArrowRight className="w-3.5 h-3.5" />
+                </Link>
+              </div>
             </div>
           )}
 
@@ -213,6 +226,17 @@ export default function ApprovalsPage() {
                   setBuyerProofs((prev) => ({ ...prev, [tItem.id]: proof }))
                 }
               />
+
+              {parcelsMap[tItem.parcelId] && (
+                <div className="pt-2 border-t border-slate-200">
+                  <PaymentDashboardSection
+                    parcel={parcelsMap[tItem.parcelId]}
+                    transferId={tItem.id}
+                    buyerWallet={tItem.buyer}
+                    onPaymentUpdated={() => load(wallet)}
+                  />
+                </div>
+              )}
             </div>
           ))}
         </div>

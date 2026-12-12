@@ -26,13 +26,43 @@ export default function DashboardTransfersPage() {
   const [transfers, setTransfers] = useState<TransferRequest[]>([]);
   const [inheritances, setInheritances] = useState<InheritanceRequest[]>([]);
   const [parcelsMap, setParcelsMap] = useState<Record<number, Parcel>>({});
+  const [paymentSummaryMap, setPaymentSummaryMap] = useState<
+    Record<
+      number,
+      { sellerOk: boolean; govOk: boolean; sellerStatus: string; govStatus: string }
+    >
+  >({});
+  const [enforcePaymentGates, setEnforcePaymentGates] = useState(false);
   const [reports, setReports] = useState<Record<number, AiReport>>({});
   const [finalizedHashes, setFinalizedHashes] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState<number | null>(null);
   const [inhBusy, setInhBusy] = useState<string | null>(null);
 
   const load = () => {
-    bhumiApi.getTransfers(DEMO_WALLETS.registrar, "REGISTRAR").then(setTransfers).catch(() => {});
+    bhumiApi
+      .getTransfers(DEMO_WALLETS.registrar, "REGISTRAR")
+      .then((trs) => {
+        setTransfers(trs);
+        trs.forEach((tr) => {
+          bhumiApi
+            .getPaymentOverview(tr.parcelId, tr.id)
+            .then((ov) => {
+              const rec = ov.reconciliation;
+              if (!rec) return;
+              setPaymentSummaryMap((prev) => ({
+                ...prev,
+                [tr.id]: {
+                  sellerOk: rec.sellerPaymentVerified,
+                  govOk: rec.govPaymentVerified,
+                  sellerStatus: rec.latestSellerPayment?.paymentStatus || "Pending",
+                  govStatus: rec.latestGovPayment?.paymentStatus || ov.gatewayStatus.govStatusLabel,
+                },
+              }));
+            })
+            .catch(() => {});
+        });
+      })
+      .catch(() => {});
     bhumiApi.getInheritances().then(setInheritances).catch(() => {});
     bhumiApi
       .getParcels()
@@ -72,6 +102,7 @@ export default function DashboardTransfersPage() {
         action: "registrarFinalize",
         registrar: DEMO_WALLETS.registrar,
         transferId: tid,
+        enforcePaymentGates,
       });
       if (res.verificationHash) {
         setFinalizedHashes((prev) => ({ ...prev, [tid]: res.verificationHash! }));
@@ -248,6 +279,47 @@ export default function DashboardTransfersPage() {
                 <p className="text-xs font-mono text-gov-green bg-green-50 border border-green-200 rounded p-2 mt-3 break-all">
                   Finalized · Verification Hash: {finalizedHashes[tItem.id]}
                 </p>
+              )}
+
+              {paymentSummaryMap[tItem.id] && (
+                <div className="mt-3 p-3 rounded bg-slate-50 border border-slate-200 text-xs flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <span
+                      className={`px-2 py-0.5 rounded font-semibold ${
+                        paymentSummaryMap[tItem.id].sellerOk
+                          ? "bg-green-100 text-gov-green"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      Seller Payment: {paymentSummaryMap[tItem.id].sellerStatus}
+                    </span>
+                    <span
+                      className={`px-2 py-0.5 rounded font-semibold ${
+                        paymentSummaryMap[tItem.id].govOk
+                          ? "bg-green-100 text-gov-green"
+                          : "bg-amber-100 text-amber-800"
+                      }`}
+                    >
+                      Gov Registration Fee: {paymentSummaryMap[tItem.id].govStatus}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-3">
+                    <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-gov-navy cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={enforcePaymentGates}
+                        onChange={(e) => setEnforcePaymentGates(e.target.checked)}
+                      />
+                      Strict Payment Gate
+                    </label>
+                    <Link
+                      href={`/payments?parcelId=${tItem.parcelId}`}
+                      className="text-gov-blue font-semibold hover:underline"
+                    >
+                      Open Payments →
+                    </Link>
+                  </div>
+                </div>
               )}
 
               <div className="flex gap-3 mt-4 flex-wrap items-center">

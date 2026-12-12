@@ -52,6 +52,7 @@ export function Navbar() {
     { href: "/portal/transfer", label: t.linkTransfer },
     { href: "/portal/agreement", label: "Sale Agreement" },
     { href: "/portal/approvals", label: t.linkApprovals },
+    { href: "/payments", label: "Payments (Seller & Gov)" },
     { href: "/portal/grievance", label: "Land Grievance" },
     { href: "/portal/inheritance", label: "Inheritance (Warasat)" },
   ];

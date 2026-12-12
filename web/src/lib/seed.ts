@@ -370,6 +370,10 @@ export async function resetDatabase(): Promise<void> {
     "AGREEMENT_CREATE",
     "AGREEMENT_UPDATE",
     "MUTATION_SYNC",
+    "PAYMENT_CREATE",
+    "PAYMENT_UPDATE",
+    "PAYMENT_WEBHOOK_SEEN",
+    "AGREED_SALE_CONFIRM",
   ]) {
     await prisma.auditLog.deleteMany({ where: { action } });
   }

@@ -28,6 +28,7 @@ export function Footer() {
               { label: t.transferPageTitle, href: "/portal/transfer" },
               { label: "Sale Agreement", href: "/portal/agreement" },
               { label: t.approvalsPageTitle, href: "/portal/approvals" },
+              { label: "Payment Dashboard", href: "/payments" },
               { label: "Grievance Portal", href: "/portal/grievance" },
               { label: "Digital Inheritance", href: "/portal/inheritance" },
             ].map((l) => (

@@ -65,6 +65,13 @@ export default function HomePage() {
       hindi: "विक्रय अनुबंध एवं किश्तें",
     },
     {
+      href: "/payments",
+      icon: Scale,
+      title: "Payments (Seller & Gov)",
+      desc: "Razorpay buyer-to-seller settlement & Telangana Bhu Bharati registration fee gateway",
+      hindi: "भुगतान पोर्टल",
+    },
+    {
       href: "/passbook",
       icon: Landmark,
       title: "Digital Land Passbook",

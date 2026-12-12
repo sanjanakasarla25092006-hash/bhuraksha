@@ -15,6 +15,10 @@ import type {
   PartyProof,
   SaleAgreement,
   PassbookRecord,
+  PaymentGatewayStatus,
+  PaymentRecord,
+  AgreedSaleTerms,
+  GovFeeBreakdown,
 } from "./types";
 import type { DocForensicSignals } from "./doc-forensics";
 
@@ -221,6 +225,100 @@ export const bhumiApi = {
     areaSqFt?: number;
     revenueAuthority?: string;
   }) => postOp<PassbookRecord>("syncRevenueMutation", body),
+
+  getPaymentOverview: (parcelId?: number, transferId?: number) => {
+    const params = new URLSearchParams();
+    if (parcelId) params.set("parcelId", String(parcelId));
+    if (transferId) params.set("transferId", String(transferId));
+    return api<{
+      gatewayStatus: PaymentGatewayStatus;
+      records?: PaymentRecord[];
+      reconciliation?: {
+        propertyId: number;
+        transferId?: number;
+        agreedTerms: AgreedSaleTerms | null;
+        sellerPayments: PaymentRecord[];
+        govPayments: PaymentRecord[];
+        sellerPaymentVerified: boolean;
+        govPaymentVerified: boolean;
+        bothVerified: boolean;
+        latestSellerPayment: PaymentRecord | null;
+        latestGovPayment: PaymentRecord | null;
+      };
+    }>(`/api/payments/config?${params}`);
+  },
+
+  confirmAgreedSaleAmount: (body: {
+    propertyId: number;
+    transferId?: number;
+    agreedAmountInr: number;
+    sellerWallet?: string;
+    buyerWallet?: string;
+  }) => api<AgreedSaleTerms>("/api/payments/agreed-amount", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  }),
+
+  createRazorpayOrder: (body: {
+    propertyId: number;
+    transferId?: number;
+    buyerId: string;
+    sellerId?: string;
+    amountInr: number;
+    sellerLinkedAccountId?: string;
+  }) =>
+    api<{
+      record: PaymentRecord;
+      checkout: {
+        keyId: string;
+        orderId: string;
+        amountPaise: number;
+        currency: "INR";
+        mode: string;
+        routeTransferConfigured: boolean;
+      };
+    }>("/api/payments/razorpay/order", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+
+  verifyRazorpaySignature: (body: {
+    razorpay_order_id: string;
+    razorpay_payment_id: string;
+    razorpay_signature: string;
+  }) =>
+    api<{ record: PaymentRecord; gatewayReportedStatus: string; note: string }>(
+      "/api/payments/razorpay/verify",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }
+    ),
+
+  calculateGovFees: (body: { propertyId: number; transferId?: number; agreedAmountInr?: number }) =>
+    api<GovFeeBreakdown>("/api/payments/gov/calculate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }),
+
+  initiateGovPayment: (body: {
+    propertyId: number;
+    transferId?: number;
+    buyerId: string;
+    agreedAmountInr?: number;
+  }) =>
+    api<{ record: PaymentRecord; redirectUrl: string; feeBreakdown: GovFeeBreakdown }>(
+      "/api/payments/gov/initiate",
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      }
+    ),
 
   uploadDocument: async (file: File, parcelId?: number) => {
     const form = new FormData();

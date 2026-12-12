@@ -26,6 +26,7 @@ import { saveDocument } from "@/lib/storage";
 import { generateCertificateHtml } from "@/lib/certificate";
 import { generatePassbookHtml } from "@/lib/passbook";
 import { extractDocForensics, type DocForensicSignals } from "@/lib/doc-forensics";
+import { reconcilePayments } from "@/lib/payment-store";
 import type { AiReport, Parcel, ParcelStatus, PaymentInstallment } from "@/lib/types";
 
 async function listAllParcels(filters: { q?: string; owner?: string; district?: string }): Promise<Parcel[]> {
@@ -541,7 +542,7 @@ export async function POST(req: NextRequest) {
             return ok(result);
           }
           case "registrarFinalize": {
-            const { registrar, transferId } = body;
+            const { registrar, transferId, enforcePaymentGates } = body;
             const existingT = await prisma.transferMeta.findUnique({ where: { id: transferId } });
             if (existingT) {
               const sec = await getParcelSecurityState();
@@ -552,6 +553,41 @@ export async function POST(req: NextRequest) {
                   `Co-Heir Consent Shield (VanshPariksha): Missing e-Sign consent from ${pendingHeirs
                     .map((h) => h.name)
                     .join(", ")} on Parcel #${existingT.parcelId}. Collect family consent before finalization.`,
+                  400
+                );
+              }
+              const rec = await reconcilePayments(existingT.parcelId, transferId);
+              if (
+                rec.latestSellerPayment &&
+                !rec.sellerPaymentVerified &&
+                ["Pending", "Processing", "Failed"].includes(rec.latestSellerPayment.paymentStatus)
+              ) {
+                return fail(
+                  `Payment Verification Gate: Seller Payment (${rec.latestSellerPayment.paymentId}) is ${rec.latestSellerPayment.paymentStatus}. Failed or unconfirmed payments cannot trigger ownership transfer.`,
+                  400
+                );
+              }
+              if (
+                rec.latestGovPayment &&
+                !rec.govPaymentVerified &&
+                ["Pending", "Processing", "Failed"].includes(rec.latestGovPayment.paymentStatus)
+              ) {
+                return fail(
+                  `Payment Verification Gate: Government Fee Payment (${rec.latestGovPayment.paymentId}) is ${rec.latestGovPayment.paymentStatus}.`,
+                  400
+                );
+              }
+              if (
+                (process.env.ENFORCE_PAYMENT_GATES === "true" || Boolean(enforcePaymentGates)) &&
+                !rec.bothVerified
+              ) {
+                const missing: string[] = [];
+                if (!rec.sellerPaymentVerified) missing.push("Seller Purchase Payment (Razorpay)");
+                if (!rec.govPaymentVerified) missing.push("Government Registration Fees (Telangana Bhu Bharati)");
+                return fail(
+                  `Independent Payment Reconciliation Required: Missing verified payment confirmation for ${missing.join(
+                    " and "
+                  )}.`,
                   400
                 );
               }
